@@ -261,7 +261,7 @@ export function buildDefender() {
   box(chassis, 'Cowl', paint, [1.76, 0.17, 0.20], [0, 1.14, 0.77]);
 
   // Roof and roof-side rails.
-  box(chassis, 'Cab_Roof', paint, [1.74, 0.12, 2.98], [0, 1.84, -0.65]);
+  box(chassis, 'Cab_Roof', paint, [1.74, 0.12, 2.98], [0, 1.86, -0.65]);
   for (const side of [-1, 1]) {
     bar(chassis, 'Roof_Gutter', steel, [side * 0.89, 1.80, -2.10], [side * 0.89, 1.80, 0.88], 0.025);
   }
