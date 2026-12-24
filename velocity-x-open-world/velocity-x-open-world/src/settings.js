@@ -6,7 +6,8 @@ export const QUALITY = {
 };
 
 const KEY = 'velocityx-settings';
-const DEFAULTS = { quality: 'medium', minimap: true, car: 0 };
+const DEFAULTS = { quality: 'medium', minimap: true, car: 4 };
+const CAR_ROSTER_VERSION = 1;
 
 export function loadSettings() {
   let saved = {};
@@ -25,9 +26,10 @@ export function loadSettings() {
       ? saved.quality
       : DEFAULTS.quality,
     minimap: typeof saved.minimap === 'boolean' ? saved.minimap : DEFAULTS.minimap,
-    car: Number.isInteger(saved.car) && saved.car >= 0 && saved.car < 4
+    car: saved.carRosterVersion === CAR_ROSTER_VERSION && Number.isInteger(saved.car) && saved.car >= 0 && saved.car < 5
       ? saved.car
-      : DEFAULTS.car
+      : DEFAULTS.car,
+    carRosterVersion: CAR_ROSTER_VERSION
   };
 }
 
