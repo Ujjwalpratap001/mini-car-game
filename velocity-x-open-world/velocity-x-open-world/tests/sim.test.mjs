@@ -1,7 +1,7 @@
 // Headless checks for the driving model and the road/terrain data.
 // Run with: npm test
 import { Vehicle, CAR } from '../src/physics.js';
-import { getSpawnPose, getRoutes, getSamples, groundHeight } from '../src/roads.js';
+import { getSpawnPose, getRoutes, getSamples, groundHeight, drivingHeight, nearestRoad, getResetPose } from '../src/roads.js';
 
 let failures = 0;
 function check(name, ok, detail = '') {
@@ -45,7 +45,7 @@ check('holding brake reverses at top reverse speed',
 drive(v, NONE, 15);
 check('coasting with no input comes to rest', Math.abs(v.speed) < 0.5, `${v.speed.toFixed(2)} m/s`);
 
-// 5. Screen-right steering decreases world yaw with the chase camera facing +Z
+// 5. Screen-right steering decreases world yaw in the +Z-facing chase camera.
 v.reset(spawn.x, spawn.z, spawn.yaw);
 const yaw0 = v.yaw;
 drive(v, { ...NONE, throttle: 1, steer: 1 }, 4);
@@ -56,14 +56,49 @@ const yaw1 = v.yaw;
 drive(v, { ...NONE, throttle: 1, steer: -1 }, 4);
 check('steer left turns left on screen', v.yaw - yaw1 > 0.3, `yaw change ${(v.yaw - yaw1).toFixed(2)} rad`);
 
-// 6. Handbrake drift: sideways slip builds up
+// 6. Straight driving should not create steering drift or chassis-height steps.
+v.reset(spawn.x, spawn.z, spawn.yaw);
+const straightYaw = v.yaw;
+let previousGround = v.groundY;
+let largestHeightStep = 0;
+for (let i = 0; i < 240; i++) {
+  v.update({ ...NONE, throttle: 1 }, DT);
+  largestHeightStep = Math.max(largestHeightStep, Math.abs(v.groundY - previousGround));
+  previousGround = v.groundY;
+}
+check('straight driving keeps the steering direction stable', Math.abs(v.yaw - straightYaw) < 1e-6);
+check('road height changes smoothly while driving', largestHeightStep < 0.06, `largest step ${largestHeightStep.toFixed(3)} m`);
+
+// 7. Road samples are interpolated between segments instead of snapping to 2 m points.
+const firstRoute = routes[0];
+const firstSample = getSamples();
+let interpolationCase = null;
+for (let k = 4; k < firstRoute.count - 4 && !interpolationCase; k++) {
+  const a = firstSample[firstRoute.start + k];
+  const b = firstSample[firstRoute.start + k + 1];
+  const mx = (a.x + b.x) / 2;
+  const mz = (a.z + b.z) / 2;
+  const n = nearestRoad(mx, mz);
+  if (n && n.s.route === 0 && n.d < 0.02) interpolationCase = { a, b, mx, mz, n };
+}
+check('nearest road returns an interpolated segment position', !!interpolationCase);
+if (interpolationCase) {
+  const { a, b, mx, mz, n } = interpolationCase;
+  const expectedY = (a.y + b.y) / 2;
+  check('road height is continuous between samples', Math.abs(n.s.y - expectedY) < 0.03);
+  check('tyre height matches the lifted asphalt surface', Math.abs(drivingHeight(mx, mz) - expectedY - 0.3) < 0.03);
+  const reset = getResetPose(mx, mz);
+  check('reset places the car on the exact road segment', Math.hypot(reset.x - mx, reset.z - mz) < 0.03);
+}
+
+// 8. Handbrake drift: sideways slip builds up
 v.reset(spawn.x, spawn.z, spawn.yaw);
 drive(v, { ...NONE, throttle: 1 }, 6);
 drive(v, { throttle: 1, brake: 0, steer: 1, handbrake: true }, 1.5);
 const slip = Math.abs(v.lateral);
 check('handbrake drift produces sideways slip', slip > 1, `lateral ${slip.toFixed(2)} m/s`);
 
-// 7. Water acts as a wall: drive towards a lake and never end up underwater
+// 9. Water acts as a wall: drive towards a lake and never end up underwater
 v.reset(420, -150, Math.PI); // north shore of the big lake, facing south
 let minGround = Infinity;
 for (let t = 0; t < 15; t += DT) {
