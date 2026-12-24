@@ -94,12 +94,14 @@ export class Vehicle {
     // ----- Steering: sharp at low speed, gentle at high speed -----
     const sp = Math.abs(vf);
     const maxSteer = 0.03 + 0.6 / (1 + (sp / 12) * (sp / 12));
-    const target = inp.steer * maxSteer;
+    // The chase camera looks along local +Z, so screen-right is negative world yaw.
+    // Keep the input convention intuitive: positive input.steer means steer right.
+    const target = -inp.steer * maxSteer;
     this.steerAngle += (target - this.steerAngle) * Math.min(1, h * 10);
 
     let yawRate = sp > 0.2 ? (vf * Math.tan(this.steerAngle)) / CAR.WHEELBASE : 0;
-    // Handbrake lets the rear swing out: extra rotation into the turn
-    if (inp.handbrake && sp > 6) yawRate += inp.steer * 0.7 * Math.min(1, sp / 22) * Math.sign(vf);
+    // Handbrake lets the rear swing out in the same direction as the steering input.
+    if (inp.handbrake && sp > 6) yawRate -= inp.steer * 0.7 * Math.min(1, sp / 22) * Math.sign(vf);
     this.yawRate = yawRate;
 
     // ----- Lateral grip: tyres resist sliding sideways -----
