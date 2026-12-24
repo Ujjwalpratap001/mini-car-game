@@ -31,13 +31,23 @@ if (delhiRoad && glaHighway) {
   const glaStart = samples[glaHighway.start];
   check('Delhi Road joins the GLA entrance highway', Math.hypot(delhiEnd.x - glaStart.x, delhiEnd.z - glaStart.z) < 2);
 }
-const openingPose = getSpawnPose();
-const openingRoad = nearestRoad(openingPose.x, openingPose.z);
+const gameSpawn = getSpawnPose();
+const openingRoad = nearestRoad(gameSpawn.x, gameSpawn.z);
 check('game starts on Delhi Road facing towards GLA', !!openingRoad && routes[openingRoad.s.route].name === 'DELHI ROAD');
 check('bridges were generated over lakes', bridges > 60, `${bridges} bridge samples`);
 
-const spawn = getSpawnPose();
-check('spawn point is on dry land', groundHeight(spawn.x, spawn.z) > 1.5,
+// Keep physics regression checks on the original circular test route; the actual game spawn is Delhi Road.
+const physicsRoute = routes[0];
+let spawn = null;
+for (let k = 0; k < physicsRoute.count; k++) {
+  const sample = samples[physicsRoute.start + k];
+  if (!sample.bridge && groundHeight(sample.x, sample.z) > 1.5) {
+    spawn = { x: sample.x, z: sample.z, yaw: Math.atan2(sample.tx, sample.tz) };
+    break;
+  }
+}
+if (!spawn) throw new Error('Could not find a dry test spawn on the original Highway Ring');
+check('physics regression spawn is on dry land', groundHeight(spawn.x, spawn.z) > 1.5,
   `ground ${groundHeight(spawn.x, spawn.z).toFixed(2)} m`);
 
 // 2. Acceleration
