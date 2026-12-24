@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { groundHeight } from './roads.js';
+import { drivingHeight } from './roads.js';
 
 // Builds a low, wide sports car from extruded profiles and detail meshes.
 // The car's front points along local +Z. Wheel bottoms sit at y = 0.
@@ -138,25 +138,30 @@ export function buildDashboard() {
 }
 
 
-// Places the car at the vehicle state and animates wheels, tilt and steering
+// Places the car at the tyre contact height and smoothly damps chassis motion.
 export function syncCar(car, v, dt, hidden) {
   car.root.visible = !hidden;
   car.root.position.set(v.x, v.groundY, v.z);
   car.root.rotation.y = v.yaw;
 
-  // Pitch follows the slope under the car plus braking and acceleration
+  // Interpolated road heights prevent the chassis from reacting to individual road samples.
   const sy = Math.sin(v.yaw);
   const cy = Math.cos(v.yaw);
-  const fh = groundHeight(v.x + sy * 2.2, v.z + cy * 2.2);
-  const bh = groundHeight(v.x - sy * 2.2, v.z - cy * 2.2);
+  const fh = drivingHeight(v.x + sy * 2.2, v.z + cy * 2.2);
+  const bh = drivingHeight(v.x - sy * 2.2, v.z - cy * 2.2);
   const terrainPitch = -Math.atan2(fh - bh, 4.4);
-  const accelPitch = THREE.MathUtils.clamp(-v.accel * 0.0035, -0.05, 0.05);
-  const targetPitch = THREE.MathUtils.clamp(terrainPitch + accelPitch, -0.25, 0.25);
-  const targetRoll = THREE.MathUtils.clamp(-v.yawRate * Math.min(v.speed, 40) * 0.0045, -0.09, 0.09);
+  const accelPitch = THREE.MathUtils.clamp(-v.accel * 0.0018, -0.025, 0.025);
+  const targetPitch = THREE.MathUtils.clamp(terrainPitch + accelPitch, -0.16, 0.16);
+  const targetRoll = THREE.MathUtils.clamp(
+    -v.yawRate * Math.min(v.speed, 35) * 0.0022,
+    -0.045,
+    0.045
+  );
 
-  const k = 1 - Math.exp(-dt * 8);
-  car.tilt.rotation.x += (targetPitch - car.tilt.rotation.x) * k;
-  car.tilt.rotation.z += (targetRoll - car.tilt.rotation.z) * k;
+  const pitchBlend = 1 - Math.exp(-dt * 4.5);
+  const rollBlend = 1 - Math.exp(-dt * 5);
+  car.tilt.rotation.x += (targetPitch - car.tilt.rotation.x) * pitchBlend;
+  car.tilt.rotation.z += (targetRoll - car.tilt.rotation.z) * rollBlend;
 
   for (const w of car.wheels) {
     w.spin.rotation.x -= (v.forwardSpeed * dt) / 0.37;
