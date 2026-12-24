@@ -9,16 +9,26 @@ const KEY = 'velocityx-settings';
 const DEFAULTS = { quality: 'medium', minimap: true, car: 0 };
 
 export function loadSettings() {
+  let saved = {};
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return { ...DEFAULTS, ...parsed };
+    const parsed = raw ? JSON.parse(raw) : {};
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      saved = parsed;
     }
   } catch (e) {
-    // Storage can be blocked (private mode); fall back to defaults
+    // Storage can be blocked or contain invalid JSON; fall back safely.
   }
-  return { ...DEFAULTS };
+
+  return {
+    quality: Object.prototype.hasOwnProperty.call(QUALITY, saved.quality)
+      ? saved.quality
+      : DEFAULTS.quality,
+    minimap: typeof saved.minimap === 'boolean' ? saved.minimap : DEFAULTS.minimap,
+    car: Number.isInteger(saved.car) && saved.car >= 0 && saved.car < 4
+      ? saved.car
+      : DEFAULTS.car
+  };
 }
 
 export function saveSettings(s) {
