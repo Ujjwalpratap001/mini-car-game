@@ -1,6 +1,8 @@
 // Headless checks for the driving model and the road/terrain data.
 // Run with: npm test
 import { Vehicle, CAR } from '../src/physics.js';
+import { buildCar } from '../src/car.js';
+import { DEFENDER_SPEC } from '../src/defender.js';
 import { getSpawnPose, getRoutes, getSamples, groundHeight, drivingHeight, nearestRoad, getResetPose } from '../src/roads.js';
 
 let failures = 0;
@@ -120,6 +122,28 @@ for (let t = 0; t < 15; t += DT) {
 }
 check('lake shore blocks the car (no driving into water)', minGround > -0.25,
   `lowest ground touched ${minGround.toFixed(2)} m`);
+
+// 10. Defender 110 model, proportions and rig-ready hierarchy
+const defender = buildCar(0x777b7e, 'defender');
+const modelNames = new Set();
+defender.root.traverse((object) => modelNames.add(object.name));
+check('Defender is the named root model', defender.root.name === 'Defender_110_Root');
+check('Defender body and utility dimensions are defined',
+  DEFENDER_SPEC.length === 4.60 && DEFENDER_SPEC.width === 1.85 && DEFENDER_SPEC.height === 2.05);
+check('Defender wheelbase and track match the reference',
+  Math.abs(DEFENDER_SPEC.wheelbase - 2.79) < 1e-6 && Math.abs(DEFENDER_SPEC.track - 1.56) < 1e-6);
+check('Defender has four named, steerable wheel pivots',
+  defender.wheels.length === 4 &&
+  ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'].every((name) => modelNames.has(name)));
+check('Defender has roof rack, four spotlights, spare and ladder',
+  ['RoofRack', 'RoofLight_1', 'RoofLight_2', 'RoofLight_3', 'RoofLight_4', 'SpareWheel', 'Rear_Ladder']
+    .every((name) => modelNames.has(name)));
+check('Defender exposes doors, camera sockets and collider proxies',
+  ['Door_FL', 'Door_FR', 'Door_Rear', 'Camera_Chase', 'Camera_Hood', 'Seat_Driver',
+    'Exhaust_Tip', 'Body_Col', 'RoofRack_Col'].every((name) => modelNames.has(name)));
+check('Defender wheel bottoms align with the grounded origin',
+  defender.wheels.every((wheel) =>
+    Math.abs(wheel.pivot.position.y - DEFENDER_SPEC.wheelRadius) < 1e-6));
 
 console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);
