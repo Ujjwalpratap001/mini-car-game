@@ -45,11 +45,16 @@ check('holding brake reverses at top reverse speed',
 drive(v, NONE, 15);
 check('coasting with no input comes to rest', Math.abs(v.speed) < 0.5, `${v.speed.toFixed(2)} m/s`);
 
-// 5. Steering turns the car to the right when steer = +1
+// 5. Screen-right steering decreases world yaw with the chase camera facing +Z
 v.reset(spawn.x, spawn.z, spawn.yaw);
 const yaw0 = v.yaw;
 drive(v, { ...NONE, throttle: 1, steer: 1 }, 4);
-check('steer right increases yaw', v.yaw - yaw0 > 0.3, `yaw change ${(v.yaw - yaw0).toFixed(2)} rad`);
+check('steer right turns right on screen', v.yaw - yaw0 < -0.3, `yaw change ${(v.yaw - yaw0).toFixed(2)} rad`);
+
+v.reset(spawn.x, spawn.z, spawn.yaw);
+const yaw1 = v.yaw;
+drive(v, { ...NONE, throttle: 1, steer: -1 }, 4);
+check('steer left turns left on screen', v.yaw - yaw1 > 0.3, `yaw change ${(v.yaw - yaw1).toFixed(2)} rad`);
 
 // 6. Handbrake drift: sideways slip builds up
 v.reset(spawn.x, spawn.z, spawn.yaw);
