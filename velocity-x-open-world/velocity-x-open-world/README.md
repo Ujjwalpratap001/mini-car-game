@@ -10,7 +10,7 @@ lakes, switch between three camera views, and explore a procedurally generated w
 - **Six connected routes** — Highway Ring, Lake Road, Lakeside Bridge (400 m over water),
   Mountain Pass, Forest Trail and Country Link. Bridges are built automatically wherever a route crosses water.
 - **Scenery** — pine and round trees, bushes, flowers, rocks, houses along the roads, drifting clouds, sky gradient and sun shadows.
-- **Four sports cars** — Azure GT, Crimson R, Solar Yellow and Arctic White, selectable in the garage.
+- **Five driveable vehicles** — Azure GT, Crimson R, Solar Yellow, Arctic White and the new default Defender 110 utility build.
 - **Driving model** — acceleration, braking, reverse, speed-sensitive steering, handbrake drift,
   automatic gears with RPM, collisions with trees, rocks and houses, and water that blocks the car.
 - **Cameras** — chase, close and cockpit views (press **C**). Speed widens the field of view.
@@ -18,6 +18,34 @@ lakes, switch between three camera views, and explore a procedurally generated w
 - **Menus** — main menu, car selection, controls guide, credits, pause menu and graphics settings.
 - **Graphics presets** — Low, Medium and High (shadow quality and resolution). Settings are saved in the browser.
 - **Mobile** — on-screen steering, gas, brake, handbrake and camera controls.
+
+## Default vehicle — Defender 110
+
+The game now starts with a procedural, clay/gunmetal-grey Defender 110-style utility build.
+It is generated directly with Three.js geometry, so no third-party model file is required.
+The four sports cars remain selectable in the garage.
+
+| Specification | Value |
+|---|---:|
+| Body length / width | 4.60 m / 1.85 m |
+| Total height (roof rack and lamps) | 2.05 m |
+| Body roof height | 1.92 m |
+| Wheelbase | 2.79 m |
+| Front/rear track | 1.56 m |
+| Tyre radius / width | 0.41 m / 0.26 m |
+| Ground clearance target | 0.25 m |
+| Reference mass / suspension travel | 2,150 kg / 0.22 m |
+
+The model root is named `Defender_110_Root`. Its origin is at ground level, midway
+between the front and rear axle centres; local axes are +Y up, +Z forward and +X
+vehicle-right. Named wheel pivots, door groups, steering wheel, lamps, camera/seat/
+exhaust sockets and hidden body/roof-rack collider proxies are included for future
+rigging.
+
+The existing game controller remains an arcade-style 2D vehicle solver with terrain
+height following and circular obstacle contacts. The 2,150 kg mass, 0.22 m suspension
+travel and collider proxies are reference/rig metadata; this update does not claim a
+full rigid-body, raycast-wheel or anti-roll simulation.
 
 ## Controls
 
@@ -62,7 +90,8 @@ src/
   roads.js          road network, bridges, ground height, spawn and reset points
   world.js          terrain mesh, roads, water, sky, clouds
   scenery.js        trees, bushes, flowers, rocks, houses and collision grid
-  car.js            sports car model, dashboard, wheel and body animation
+  car.js            vehicle model dispatch, dashboard, wheel and body animation
+  defender.js       procedural Defender 110 body, rack, lamps, spare, ladder and named rig sockets
   physics.js        vehicle model and collisions
   camera.js         chase, close and cockpit cameras
   input.js          keyboard and touch input
