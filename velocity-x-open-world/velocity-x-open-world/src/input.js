@@ -24,6 +24,9 @@ export function createInput() {
     const name = el.dataset.touch;
     const down = (e) => {
       e.preventDefault();
+      if (el.setPointerCapture && !el.hasPointerCapture(e.pointerId)) {
+        el.setPointerCapture(e.pointerId);
+      }
       touch[name] = true;
       el.classList.add('active');
     };
@@ -34,7 +37,10 @@ export function createInput() {
     el.addEventListener('pointerdown', down);
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
-    el.addEventListener('pointerleave', up);
+    el.addEventListener('lostpointercapture', up);
+    el.addEventListener('pointerleave', (e) => {
+      if (!el.hasPointerCapture?.(e.pointerId)) up();
+    });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   });
 
