@@ -160,16 +160,16 @@ function addMainAcademicBuilding(parent, center, baseY, texture) {
   });
 
   // Broad, symmetrical white academic facade based on the GLA building reference.
-  box(building, 'MainBuilding_Podium', 78, 1.25, 43, stone, 0, 0.62, 0);
-  box(building, 'MainBuilding_CentralBlock', 27, 20, 35, wall, 0, 11.25, -1);
-  box(building, 'MainBuilding_WestWing', 24, 17.5, 32, wingWall, -25, 9.95, -1.5);
-  box(building, 'MainBuilding_EastWing', 24, 17.5, 32, wingWall, 25, 9.95, -1.5);
-  box(building, 'MainBuilding_WestCorner', 6, 18.5, 34, stone, -38, 10.45, -1);
-  box(building, 'MainBuilding_EastCorner', 6, 18.5, 34, stone, 38, 10.45, -1);
+  box(building, 'MainBuilding_Podium', 70, 1.25, 41, stone, 0, 0.62, 0);
+  box(building, 'MainBuilding_CentralBlock', 24, 20, 35, wall, 0, 11.25, -1);
+  box(building, 'MainBuilding_WestWing', 21, 17.5, 32, wingWall, -22, 9.95, -1.5);
+  box(building, 'MainBuilding_EastWing', 21, 17.5, 32, wingWall, 22, 9.95, -1.5);
+  box(building, 'MainBuilding_WestCorner', 6, 18.5, 34, stone, -33, 10.45, -1);
+  box(building, 'MainBuilding_EastCorner', 6, 18.5, 34, stone, 33, 10.45, -1);
 
   // Crisp roof edges and floor bands keep the facade from reading as one plain box.
-  for (const x of [-25, 0, 25]) {
-    const width = x === 0 ? 27 : 24;
+  for (const x of [-22, 0, 22]) {
+    const width = x === 0 ? 24 : 21;
     const depth = x === 0 ? 35 : 32;
     const top = x === 0 ? 21.25 : 18.7;
     box(building, 'MainBuilding_RoofCap', width + 1.2, 0.8, depth + 1.2, trim, x, top, -1);
@@ -235,7 +235,7 @@ function addMainAcademicBuilding(parent, center, baseY, texture) {
     );
   }
 
-  const boundsRadius = Math.hypot(39, 22) + 1;
+  const boundsRadius = Math.hypot(35, 21) + 1;
   return { name: 'GLA University Main Academic Block', x: center.x, z: center.z, radius: boundsRadius };
 }
 
@@ -443,9 +443,10 @@ function addCampusGate(scene) {
     gate.add(cabin);
     const barrier = new THREE.Group();
     barrier.position.set(side * 7.3, 0.9, -1.8);
-    box(barrier, 'Gate_BoomBarrier', 0.18, 0.18, 7.8, stripeMat, 0, 0, 0);
-    for (let i = -3; i <= 3; i++) {
-      box(barrier, 'Gate_Barrier_Reflector', 0.2, 0.2, 0.45, barMat, 0, 0.02, i * 1.05);
+    box(barrier, 'Gate_BoomBarrier', 7.2, 0.18, 0.18, stripeMat, -side * 3.6, 0, 0);
+    for (let i = 0; i < 7; i++) {
+      const reflectorX = -side * (6.6 - i * 1.0);
+      box(barrier, 'Gate_Barrier_Reflector', 0.18, 0.2, 0.42, barMat, reflectorX, 0.02, 0);
     }
     gate.add(barrier);
   }
@@ -612,6 +613,7 @@ export function buildCampus(scene) {
 
     if (isMain) {
       const main = addMainAcademicBuilding(campus, center, baseY, sharedTexture);
+      addCollider(main.x, main.z, main.radius);
       buildingInfo.push(main);
       addFountainAndPlaza(campus, center, baseY);
       continue;
