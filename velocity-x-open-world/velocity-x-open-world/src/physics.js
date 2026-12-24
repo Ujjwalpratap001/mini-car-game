@@ -4,7 +4,7 @@ import { ROAD_HALF } from './config.js';
 
 // Arcade vehicle model. Tuned by feel, not by real-world data.
 export const CAR = {
-  WHEELBASE: 2.6,   // metres between axles (steering)
+  WHEELBASE: 2.79,  // Defender 110 wheelbase in metres
   ENGINE: 10,       // max engine acceleration, m/s^2 at standstill
   BRAKE: 20,        // braking deceleration, m/s^2
   REVERSE: 6,       // reverse acceleration
@@ -13,7 +13,7 @@ export const CAR = {
   DRAG: 0.0042,     // air drag (quadratic)
   ROLL: 0.5,        // rolling resistance
   HANDBRAKE: 9,     // handbrake deceleration, m/s^2
-  RADIUS: 1.25,     // collision radius of the car
+  RADIUS: 1.35,     // arcade obstacle radius, slightly larger for the 110 body
   MAX_LATERAL_ACCEL: 10,
   MAX_STEER_ANGLE: 0.4
 };
