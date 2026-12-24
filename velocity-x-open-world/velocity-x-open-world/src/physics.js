@@ -1,4 +1,4 @@
-import { groundHeight, nearestRoad } from './roads.js';
+import { groundHeight, drivingHeight, nearestRoad } from './roads.js';
 import { nearbyColliders } from './scenery.js';
 import { ROAD_HALF } from './config.js';
 
@@ -38,7 +38,7 @@ export class Vehicle {
       onRoad: true,
       gear: 0,
       rpm: 900,
-      groundY: groundHeight(x, z)
+      groundY: drivingHeight(x, z)
     });
   }
 
@@ -93,15 +93,20 @@ export class Vehicle {
 
     // ----- Steering: sharp at low speed, gentle at high speed -----
     const sp = Math.abs(vf);
-    const maxSteer = 0.03 + 0.6 / (1 + (sp / 12) * (sp / 12));
-    // The chase camera looks along local +Z, so screen-right is negative world yaw.
-    // Keep the input convention intuitive: positive input.steer means steer right.
+    // Cap lateral acceleration so steering remains controllable at high speed.
+    const maxSteer = Math.min(
+      0.58,
+      Math.atan((15 * CAR.WHEELBASE) / Math.max(sp * sp, 1))
+    );
+    // In the chase view (+Z forward), screen-right corresponds to negative world yaw.
     const target = -inp.steer * maxSteer;
     this.steerAngle += (target - this.steerAngle) * Math.min(1, h * 10);
 
     let yawRate = sp > 0.2 ? (vf * Math.tan(this.steerAngle)) / CAR.WHEELBASE : 0;
-    // Handbrake lets the rear swing out in the same direction as the steering input.
-    if (inp.handbrake && sp > 6) yawRate -= inp.steer * 0.7 * Math.min(1, sp / 22) * Math.sign(vf);
+    // Handbrake adds a controlled drift rotation in the same screen direction.
+    if (inp.handbrake && sp > 6) {
+      yawRate -= inp.steer * 0.7 * Math.min(1, sp / 22) * Math.sign(vf);
+    }
     this.yawRate = yawRate;
 
     // ----- Lateral grip: tyres resist sliding sideways -----
@@ -163,7 +168,7 @@ export class Vehicle {
     this.forwardSpeed = this.vx * sy + this.vz * cy;
     this.lateral = this.vx * cy - this.vz * sy;
 
-    this.groundY = groundHeight(this.x, this.z);
+    this.groundY = drivingHeight(this.x, this.z);
     const n = nearestRoad(this.x, this.z);
     this.onRoad = !!n && n.d <= ROAD_HALF + 0.8;
 
