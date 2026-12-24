@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rawHeight } from './terrain.js';
 import { HALF_WORLD, ROAD_HALF, SHOULDER, DECK_Y, SAMPLE_SPACING, GLA_CAMPUS_ORIGIN } from './config.js';
-import CAMPUS_MAP from '../data/gla-campus.json';
+import CAMPUS_MAP from '../data/gla-campus.js';
 
 // ---------------------------------------------------------------
 // ROAD NETWORK

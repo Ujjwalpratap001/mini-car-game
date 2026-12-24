@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import CAMPUS_MAP from '../data/gla-campus.json';
+import CAMPUS_MAP from '../data/gla-campus.js';
 import { groundHeight, nearestRoad } from './roads.js';
 import { addCollider } from './scenery.js';
 import { GLA_CAMPUS_ORIGIN } from './config.js';
