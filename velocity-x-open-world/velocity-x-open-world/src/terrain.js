@@ -1,4 +1,5 @@
 import { makeNoise } from './noise.js';
+import { GLA_CAMPUS_ORIGIN } from './config.js';
 
 // Raw terrain (before roads are carved in). Pure math, no Three.js objects.
 const noise = makeNoise(2024);
@@ -42,5 +43,11 @@ export function rawHeight(x, z) {
     const f = smoothstep(1.0, 0.55, d);
     h = h * (1 - f) - l.depth * f;
   }
+  // Give the campus a broad, gently blended plateau.
+  const campusDx = (x - GLA_CAMPUS_ORIGIN.x) / 950;
+  const campusDz = (z - GLA_CAMPUS_ORIGIN.z) / 550;
+  const campusDistance = Math.hypot(campusDx, campusDz);
+  const campusBlend = smoothstep(1.0, 1.32, campusDistance);
+  h = 8 + (h - 8) * campusBlend;
   return h;
 }

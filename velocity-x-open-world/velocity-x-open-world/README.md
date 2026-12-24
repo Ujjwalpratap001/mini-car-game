@@ -1,14 +1,15 @@
 # VELOCITY X — Open World Driving
 
-A free, browser-based 3D open-world sports car game built with **Three.js** and **Vite**.
-Drive along highways, mountain passes, forest trails and lakeside roads. Cross bridges over
-lakes, switch between three camera views, and explore a procedurally generated world.
+A free, browser-based 3D open-world driving game built with **Three.js** and **Vite**.
+Start on the long **Delhi Road**, follow it east, pass the GLA University main gate and explore
+an approximate 3D version of the Mathura campus with the same Defender and driving physics.
 
 ## Features
 
-- **Open world** — 2 km × 2 km map with mountains, rolling hills, four lakes and snowy peaks.
-- **Six connected routes** — Highway Ring, Lake Road, Lakeside Bridge (400 m over water),
-  Mountain Pass, Forest Trail and Country Link. Bridges are built automatically wherever a route crosses water.
+- **Extended world** — 4 km × 4 km driving area with mountains, rolling hills, four lakes and snowy peaks.
+- **Delhi Road** — a roughly 1.65 km connector from the original Highway Ring to the GLA University entrance.
+- **GLA University campus** — 11 campus roads, a main gate, named academic blocks, lawns, trees and building collisions.
+- **18 mapped routes** — the six original open-world routes, Delhi Road and the GLA campus network.
 - **Scenery** — pine and round trees, bushes, flowers, rocks, houses along the roads, drifting clouds, sky gradient and sun shadows.
 - **Five driveable vehicles** — Azure GT, Crimson R, Solar Yellow, Arctic White and the new default Defender 110 utility build.
 - **Driving model** — acceleration, braking, reverse, speed-sensitive steering, handbrake drift,
@@ -87,9 +88,12 @@ src/
   config.js         world size, road width, sun direction, car colours
   noise.js          deterministic noise and random number generator
   terrain.js        height function: hills, mountains, lake basins
-  roads.js          road network, bridges, ground height, spawn and reset points
+  roads.js          road network, Delhi Road, campus routes, bridges and reset points
+  campus.js         GLA buildings, gate, campus lawns, trees and road signs
   world.js          terrain mesh, roads, water, sky, clouds
   scenery.js        trees, bushes, flowers, rocks, houses and collision grid
+data/
+  gla-campus.json   editable campus roads and estimated building footprints
   car.js            vehicle model dispatch, dashboard, wheel and body animation
   defender.js       procedural Defender 110 body, rack, lamps, spare, ladder and named rig sockets
   physics.js        vehicle model and collisions
@@ -132,6 +136,7 @@ without any changes.
 - Trees and rocks can be collided with, but the world has no guard rails on land, so you can drive
   off-road across grass. Off-road is slower.
 - Junctions where two routes cross are simple overlaps rather than designed intersections.
+- GLA campus roads, building footprints and the 0.7 m/px map scale are first-pass estimates traced from screenshots, not a verified survey or GIS dataset.
 
 ## Licence
 

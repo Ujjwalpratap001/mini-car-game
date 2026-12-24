@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rawHeight } from './terrain.js';
-import { HALF_WORLD, ROAD_HALF, SHOULDER, DECK_Y, SAMPLE_SPACING } from './config.js';
+import { HALF_WORLD, ROAD_HALF, SHOULDER, DECK_Y, SAMPLE_SPACING, GLA_CAMPUS_ORIGIN } from './config.js';
+import CAMPUS_MAP from '../data/gla-campus.json';
 
 // ---------------------------------------------------------------
 // ROAD NETWORK
@@ -15,6 +16,18 @@ const RING = Array.from({ length: 16 }, (_, i) => {
     Math.sin(a) * 700 + Math.cos(i * 1.7) * 25
   ];
 });
+
+const mapPointToWorld = ([px, py]) => [
+  GLA_CAMPUS_ORIGIN.x + (px - CAMPUS_MAP.frame.origin_px[0]) * CAMPUS_MAP.frame.metres_per_px,
+  GLA_CAMPUS_ORIGIN.z + (py - CAMPUS_MAP.frame.origin_px[1]) * CAMPUS_MAP.frame.metres_per_px
+];
+const GLA_HIGHWAY_START = mapPointToWorld(CAMPUS_MAP.roads[0].points[0]);
+const CAMPUS_ROUTE_DEFS = CAMPUS_MAP.roads.map((road) => ({
+  name: road.name.toUpperCase(),
+  pts: road.points.map(mapPointToWorld),
+  halfWidth: road.halfWidth,
+  centerLine: false
+}));
 
 const ROUTE_DEFS = [
   { name: 'HIGHWAY RING', pts: RING, closed: true },
@@ -38,7 +51,17 @@ const ROUTE_DEFS = [
   {
     name: 'COUNTRY LINK',
     pts: [[-760, -20], [-720, 160], [-640, 260], [-520, 300], [-380, 330], [-250, 300]]
-  }
+  },
+  {
+    name: 'DELHI ROAD',
+    pts: [
+      [-760, -20], [-600, -25], [-420, -25], [-220, -10], [0, 0],
+      [220, 8], [420, 10], [600, 18], [720, 28], [800, 45], [850, 65], GLA_HIGHWAY_START
+    ],
+    halfWidth: 9,
+    centerLine: true
+  },
+  ...CAMPUS_ROUTE_DEFS
 ];
 
 const CELL = 40;
@@ -93,6 +116,7 @@ function buildNetwork() {
       tz /= len;
 
       const y = wet[i] ? Math.max(smooth[i], DECK_Y) : smooth[i];
+      const halfWidth = def.halfWidth ?? ROAD_HALF;
       const s = {
         x: spaced[i].x,
         z: spaced[i].z,
@@ -101,7 +125,8 @@ function buildNetwork() {
         y,
         raw: raw[i],
         bridge: wet[i],
-        route: ri
+        route: ri,
+        halfWidth
       };
       samples.push(s);
 
@@ -109,7 +134,11 @@ function buildNetwork() {
       if (!grid.has(key)) grid.set(key, []);
       grid.get(key).push(samples.length - 1);
     }
-    routes.push({ name: def.name, start, count: m, closed: def.closed });
+    routes.push({
+      name: def.name, start, count: m, closed: def.closed,
+      halfWidth: def.halfWidth ?? ROAD_HALF,
+      centerLine: def.centerLine !== false
+    });
   });
 }
 
@@ -190,7 +219,8 @@ export function nearestRoad(x, z) {
         y: a.y + (b.y - a.y) * t,
         raw,
         bridge: (a.bridge && b.bridge) || raw < -0.3,
-        route: a.route
+        route: a.route,
+        halfWidth: a.halfWidth ?? ROAD_HALF
       };
     }
   }
@@ -205,10 +235,11 @@ export function groundHeight(x, z) {
   if (!n) return raw;
 
   const { s, d } = n;
-  if (s.bridge) return d <= ROAD_HALF + 0.6 ? s.y : raw;
-  if (d <= ROAD_HALF) return s.y;
-  if (d < ROAD_HALF + SHOULDER) {
-    const t = (d - ROAD_HALF) / SHOULDER;
+  const roadHalf = s.halfWidth ?? ROAD_HALF;
+  if (s.bridge) return d <= roadHalf + 0.6 ? s.y : raw;
+  if (d <= roadHalf) return s.y;
+  if (d < roadHalf + SHOULDER) {
+    const t = (d - roadHalf) / SHOULDER;
     const k = t * t * (3 - 2 * t);
     return s.y + (raw - s.y) * k;
   }
@@ -222,10 +253,11 @@ export function drivingHeight(x, z) {
   if (!n) return raw;
 
   const { s, d } = n;
-  if (s.bridge) return d <= ROAD_HALF + 0.6 ? s.y + 0.3 : raw;
-  if (d <= ROAD_HALF) return s.y + 0.3;
-  if (d < ROAD_HALF + SHOULDER) {
-    const t = (d - ROAD_HALF) / SHOULDER;
+  const roadHalf = s.halfWidth ?? ROAD_HALF;
+  if (s.bridge) return d <= roadHalf + 0.6 ? s.y + 0.3 : raw;
+  if (d <= roadHalf) return s.y + 0.3;
+  if (d < roadHalf + SHOULDER) {
+    const t = (d - roadHalf) / SHOULDER;
     const k = t * t * (3 - 2 * t);
     const shoulderSurface = s.y + 0.28;
     return shoulderSurface + (raw - shoulderSurface) * k;
@@ -250,13 +282,14 @@ export function buildRibbon(offA, offB, lift) {
   for (const r of routes) {
     const total = r.closed ? r.count + 1 : r.count;
     const start = base;
+    const widthScale = (r.halfWidth ?? ROAD_HALF) / ROAD_HALF;
     for (let k = 0; k < total; k++) {
       const s = samples[r.start + (k % r.count)];
       const nx = -s.tz;
       const nz = s.tx;
       pos.push(
-        s.x + nx * offA, s.y + lift, s.z + nz * offA,
-        s.x + nx * offB, s.y + lift, s.z + nz * offB
+        s.x + nx * offA * widthScale, s.y + lift, s.z + nz * offA * widthScale,
+        s.x + nx * offB * widthScale, s.y + lift, s.z + nz * offB * widthScale
       );
     }
     for (let k = 0; k < total - 1; k++) {
@@ -276,16 +309,11 @@ export function buildRibbon(offA, offB, lift) {
   return geo;
 }
 
-// Start position on the Highway Ring, on dry land
+// Start on Delhi Road, facing the GLA University campus.
 export function getSpawnPose() {
-  const r = routes[0];
-  for (let k = 0; k < r.count; k++) {
-    const s = samples[r.start + k];
-    if (!s.bridge && groundHeight(s.x, s.z) > 1.5) {
-      return { x: s.x, z: s.z, yaw: Math.atan2(s.tx, s.tz) };
-    }
-  }
-  const s = samples[r.start];
+  const r = routes.find((route) => route.name === 'DELHI ROAD') || routes[0];
+  const index = Math.min(20, r.count - 1);
+  const s = samples[r.start + index];
   return { x: s.x, z: s.z, yaw: Math.atan2(s.tx, s.tz) };
 }
 

@@ -21,7 +21,19 @@ const NONE = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 const routes = getRoutes();
 const samples = getSamples();
 const bridges = samples.filter((s) => s.bridge).length;
-check('road network has 6 routes', routes.length === 6, `${routes.length} routes`);
+check('road network has 18 routes including Delhi Road and GLA campus streets', routes.length === 18, `${routes.length} routes`);
+const delhiRoad = routes.find((route) => route.name === 'DELHI ROAD');
+const glaHighway = routes.find((route) => route.name === 'HIGHWAY (ASSUMED)');
+check('Delhi Road is a long connecting highway', !!delhiRoad && delhiRoad.count > 700,
+  delhiRoad ? `${delhiRoad.count} road samples` : 'missing');
+if (delhiRoad && glaHighway) {
+  const delhiEnd = samples[delhiRoad.start + delhiRoad.count - 1];
+  const glaStart = samples[glaHighway.start];
+  check('Delhi Road joins the GLA entrance highway', Math.hypot(delhiEnd.x - glaStart.x, delhiEnd.z - glaStart.z) < 2);
+}
+const openingPose = getSpawnPose();
+const openingRoad = nearestRoad(openingPose.x, openingPose.z);
+check('game starts on Delhi Road facing towards GLA', !!openingRoad && routes[openingRoad.s.route].name === 'DELHI ROAD');
 check('bridges were generated over lakes', bridges > 60, `${bridges} bridge samples`);
 
 const spawn = getSpawnPose();

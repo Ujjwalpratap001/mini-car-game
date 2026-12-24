@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundHeight, nearestRoad, getSamples } from './roads.js';
-import { ROAD_HALF, SHOULDER, HALF_WORLD } from './config.js';
+import { ROAD_HALF, SHOULDER, HALF_WORLD, GLA_CAMPUS_BOUNDS } from './config.js';
 import { mulberry32 } from './noise.js';
 
 // ---------- Collision grid for trees, rocks and houses ----------
@@ -12,7 +12,7 @@ function colliderKey(cx, cz) {
   return (cx + 200) * 1000 + (cz + 200);
 }
 
-function addCollider(x, z, r) {
+export function addCollider(x, z, r) {
   const key = colliderKey(Math.floor(x / COLLIDER_CELL), Math.floor(z / COLLIDER_CELL));
   if (!colliderGrid.has(key)) colliderGrid.set(key, []);
   colliderGrid.get(key).push({ x, z, r });
@@ -75,6 +75,11 @@ function makeInstanced(geo, mat, items, colored) {
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   return mesh;
+}
+
+function inCampusBounds(x, z) {
+  return x >= GLA_CAMPUS_BOUNDS.minX && x <= GLA_CAMPUS_BOUNDS.maxX &&
+    z >= GLA_CAMPUS_BOUNDS.minZ && z <= GLA_CAMPUS_BOUNDS.maxZ;
 }
 
 function pick(rng, list) {
@@ -142,6 +147,7 @@ export function buildScenery(scene) {
   for (let i = 0; i < 22000 && pines.length + rounds.length < 3600; i++) {
     const x = (rng() * 2 - 1) * HALF_WORLD * 0.96;
     const z = (rng() * 2 - 1) * HALF_WORLD * 0.96;
+    if (inCampusBounds(x, z)) continue;
     const p = placeable(x, z, ROAD_HALF + SHOULDER + 4);
     if (!p || p.slope > 0.75 || p.h > 125) continue;
 
@@ -209,6 +215,7 @@ export function buildScenery(scene) {
   for (let i = 0; i < 4000 && rocks.length < 500; i++) {
     const x = (rng() * 2 - 1) * HALF_WORLD * 0.96;
     const z = (rng() * 2 - 1) * HALF_WORLD * 0.96;
+    if (inCampusBounds(x, z)) continue;
     const p = placeable(x, z, ROAD_HALF + 3);
     if (!p || (p.slope < 0.3 && p.h < 70)) continue;
     const s = 0.8 + rng() * 2.4;
@@ -235,6 +242,7 @@ export function buildScenery(scene) {
     const nz = s.tx * side;
     const x = s.x + nx * off;
     const z = s.z + nz * off;
+    if (inCampusBounds(x, z)) continue;
     const p = placeable(x, z, ROAD_HALF + SHOULDER + 4);
     if (!p || p.slope > 0.12) continue;
 

@@ -1,62 +1,41 @@
-# Velocity X — 3D Car Racing
+# VELOCITY X — Open World Driving
 
-A browser-based 3D racing mini-project built with HTML, CSS,
-JavaScript, and Three.js.
+A browser-based 3D driving game built with Three.js.
 
-## Features
+**Current experience:** start on the long Delhi Road, drive towards the GLA University main gate, then explore the campus roads and buildings in the same open world with the Defender 110.
 
-- Three sports cars
-- Third-person racing camera
-- AI racing opponents
-- Procedurally generated racing circuit
-- Speedometer, lap counter, and race timer
-- Keyboard and mobile touch controls
-- Pause, restart, and race completion screens
-- Responsive interface
+## Play
+
+Open the GitHub Pages site:
+
+https://ujjwalpratap001.github.io/mini-car-game/
+
+The repository's root page forwards to the current VELOCITY X game entry.
 
 ## Controls
 
 | Key | Action |
 |---|---|
-| W / Arrow Up | Accelerate |
-| S / Arrow Down | Brake |
-| A / Arrow Left | Steer left |
-| D / Arrow Right | Steer right |
-| Space | Brake |
-| R | Reset player position |
-| Escape | Pause / resume |
+| W / ↑ | Accelerate |
+| S / ↓ | Brake / reverse |
+| A / ← | Steer left |
+| D / → | Steer right |
+| Space | Handbrake / drift |
+| C | Change camera |
+| R | Reset to the nearest road |
+| Esc | Pause / resume |
 
-## Run Locally
+Mobile touch controls are included.
 
-Use Visual Studio Code with the Live Server extension.
+## Development
 
-1. Open the project folder in VS Code.
-2. Right-click `index.html`.
-3. Select Open with Live Server.
-4. Open the provided local HTTP address in your browser.
+The active Vite project is in `velocity-x-open-world/velocity-x-open-world/`.
 
-An internet connection is required to load Three.js from its CDN.
+```bash
+npm install
+npm run dev
+npm test
+npm run build
+```
 
-## Deploy on GitHub Pages
-
-1. Upload all project files to the repository root.
-2. Open Settings → Pages.
-3. Select Deploy from a branch.
-4. Choose `main` and `/(root)`.
-5. Click Save.
-
-Your website will be published at:
-
-https://USERNAME.github.io/REPOSITORY-NAME/
-
-## Technologies
-
-- HTML5
-- CSS3
-- JavaScript ES modules
-- Three.js
-
-## License
-
-Educational mini-project. Verify the licenses of any assets
-you add before redistributing them.
+The GLA campus map is an approximate first pass traced from screenshots. Roads, scale and building footprints should be verified before treating it as a surveyed map.

@@ -19,7 +19,7 @@ export const CAR = {
 };
 
 const GEAR_TOP = [13, 24, 36, 50, 66, 82]; // speed where each gear runs out (m/s)
-const LIMIT = 985;
+const LIMIT = 1985; // Keep the car inside the extended 4 km world.
 
 export class Vehicle {
   constructor() {
@@ -172,7 +172,7 @@ export class Vehicle {
 
     this.groundY = drivingHeight(this.x, this.z);
     const n = nearestRoad(this.x, this.z);
-    this.onRoad = !!n && n.d <= ROAD_HALF + 0.8;
+    this.onRoad = !!n && n.d <= (n.s.halfWidth ?? ROAD_HALF) + 0.8;
 
     this.impact *= Math.exp(-dt * 2.5);
 

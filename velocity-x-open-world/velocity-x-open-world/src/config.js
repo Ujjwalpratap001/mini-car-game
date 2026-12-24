@@ -1,8 +1,17 @@
 import * as THREE from 'three';
 
 // ---------- World ----------
-export const WORLD_SIZE = 2000;          // metres, square map
+export const WORLD_SIZE = 4000;          // metres, square map with the GLA campus extension
 export const HALF_WORLD = WORLD_SIZE / 2;
+
+// The campus pin is the map origin. GLA is placed east of the original open-world area.
+export const GLA_CAMPUS_ORIGIN = Object.freeze({ x: 1400, z: 0 });
+export const GLA_CAMPUS_BOUNDS = Object.freeze({
+  minX: GLA_CAMPUS_ORIGIN.x - 565,
+  maxX: GLA_CAMPUS_ORIGIN.x + 500,
+  minZ: GLA_CAMPUS_ORIGIN.z - 220,
+  maxZ: GLA_CAMPUS_ORIGIN.z + 350
+});
 
 // ---------- Roads ----------
 export const ROAD_HALF = 5.5;            // half of the asphalt width (11 m road)

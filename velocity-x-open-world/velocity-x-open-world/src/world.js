@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WORLD_SIZE, DECK_Y, ROAD_HALF, SUN_DIR } from './config.js';
 import { groundHeight, getSamples, getRoutes, buildRibbon } from './roads.js';
 import { buildScenery } from './scenery.js';
+import { buildCampus } from './campus.js';
 import { makeNoise } from './noise.js';
 
 const SKY_TOP = 0x2a78cc;
@@ -11,7 +12,7 @@ const tick = () => new Promise((r) => setTimeout(r, 16));
 
 // ---------------- Terrain ----------------
 function buildTerrain() {
-  const RES = 400;
+  const RES = 500;
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, RES, RES);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -79,6 +80,7 @@ function buildRoads(scene) {
   const samples = getSamples();
   const dashPositions = [];
   for (const r of getRoutes()) {
+    if (r.centerLine === false) continue;
     for (let k = 0; k < r.count; k += 3) {
       const s = samples[r.start + k];
       if (!r.closed && k === r.count - 1) continue;
@@ -220,9 +222,9 @@ function buildClouds(scene) {
       });
     }
     clouds.push({
-      x: -1400 + ((i * 977) % 2800),
+      x: -2000 + ((i * 977) % 4000),
       y: 190 + ((i * 37) % 80),
-      z: -1200 + ((i * 1313) % 2400),
+      z: -1800 + ((i * 1313) % 3600),
       wind: 6 + (i % 5) * 1.5,
       blobs
     });
@@ -238,7 +240,7 @@ function buildClouds(scene) {
       let n = 0;
       for (const c of clouds) {
         c.x += c.wind * dt;
-        if (c.x > 1500) c.x -= 3000;
+        if (c.x > 2100) c.x -= 4200;
         for (const b of c.blobs) {
           p.set(c.x + b.dx, c.y + b.dy, c.z + b.dz);
           s.set(b.sx, b.sy, b.sz);
@@ -261,11 +263,15 @@ export async function buildWorld(scene, onProgress) {
   await tick();
   buildRoads(scene);
 
-  onProgress(0.5, 'Filling the lakes…');
+  onProgress(0.5, 'Building the GLA University campus…');
+  await tick();
+  buildCampus(scene);
+
+  onProgress(0.62, 'Filling the lakes…');
   await tick();
   const water = buildWater(scene);
 
-  onProgress(0.65, 'Planting forests and rocks…');
+  onProgress(0.68, 'Planting forests and rocks…');
   await tick();
   buildScenery(scene);
 
