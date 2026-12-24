@@ -18,5 +18,6 @@ export const CAR_COLORS = [
   { name: 'AZURE GT', color: 0x1479ed },
   { name: 'CRIMSON R', color: 0xe03a4d },
   { name: 'SOLAR YELLOW', color: 0xffb830 },
-  { name: 'ARCTIC WHITE', color: 0xf2f4f7 }
+  { name: 'ARCTIC WHITE', color: 0xf2f4f7 },
+  { name: 'DEFENDER 110', color: 0x777b7e, type: 'defender' }
 ];
