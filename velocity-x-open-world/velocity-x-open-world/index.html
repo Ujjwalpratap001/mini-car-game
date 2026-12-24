@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#080d18">
+  <meta name="description" content="VELOCITY X - a free 3D open-world sports car driving game that runs in your browser.">
+  <title>Velocity X | Open World Driving</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="game">
+    <!-- Loading -->
+    <div id="loader" class="screen">
+      <div class="logo">VELOCITY<span>X</span></div>
+      <div class="bar"><div id="loadBar"></div></div>
+      <p id="loadText">Starting engine…</p>
+    </div>
+
+    <!-- WebGL error -->
+    <div id="error" class="screen hidden">
+      <div class="card">
+        <div class="eyebrow">CANNOT START</div>
+        <h2>WEBGL <span>UNAVAILABLE</span></h2>
+        <p>This game needs WebGL. Try a current version of Chrome, Edge, Firefox or Safari, and make sure hardware acceleration is turned on.</p>
+      </div>
+    </div>
+
+    <!-- Main menu -->
+    <div id="menu" class="screen hidden">
+      <div class="card wide">
+        <section data-panel="main">
+          <div class="eyebrow">OPEN WORLD · ROAD TRIP</div>
+          <h1>VELOCITY<span>X</span></h1>
+          <p class="tagline">Drive the highways. Cross the lakes. Own the horizon.</p>
+          <div class="menu-buttons">
+            <button class="primary-btn" data-action="play">PLAY GAME <span>↗</span></button>
+            <button class="secondary-btn" data-action="show-panel" data-panel-target="cars">CAR SELECTION</button>
+            <button class="secondary-btn" data-action="settings" data-from="menu">SETTINGS</button>
+            <button class="secondary-btn" data-action="show-panel" data-panel-target="controls">CONTROLS GUIDE</button>
+            <button class="secondary-btn" data-action="show-panel" data-panel-target="credits">CREDITS</button>
+          </div>
+        </section>
+
+        <section data-panel="cars" class="hidden">
+          <div class="eyebrow">GARAGE</div>
+          <h2>CAR <span>SELECTION</span></h2>
+          <div class="car-grid">
+            <button class="car-card" data-action="car" data-car="0"><i style="background:#1479ed"></i>AZURE GT</button>
+            <button class="car-card" data-action="car" data-car="1"><i style="background:#e03a4d"></i>CRIMSON R</button>
+            <button class="car-card" data-action="car" data-car="2"><i style="background:#ffb830"></i>SOLAR YELLOW</button>
+            <button class="car-card" data-action="car" data-car="3"><i style="background:#f2f4f7"></i>ARCTIC WHITE</button>
+          </div>
+          <button class="secondary-btn" data-action="show-panel" data-panel-target="main">BACK</button>
+        </section>
+
+        <section data-panel="controls" class="hidden">
+          <div class="eyebrow">HOW TO DRIVE</div>
+          <h2>CONTROLS <span>GUIDE</span></h2>
+          <table class="keys">
+            <tr><td><kbd>W</kbd> / <kbd>↑</kbd></td><td>Accelerate</td></tr>
+            <tr><td><kbd>S</kbd> / <kbd>↓</kbd></td><td>Brake / Reverse</td></tr>
+            <tr><td><kbd>A</kbd> / <kbd>←</kbd> &nbsp; <kbd>D</kbd> / <kbd>→</kbd></td><td>Steer</td></tr>
+            <tr><td><kbd>Space</kbd></td><td>Handbrake / Drift</td></tr>
+            <tr><td><kbd>C</kbd></td><td>Change camera</td></tr>
+            <tr><td><kbd>R</kbd></td><td>Reset car to the road</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Pause</td></tr>
+          </table>
+          <p class="note">On phones and tablets, touch buttons appear at the bottom of the screen.</p>
+          <button class="secondary-btn" data-action="show-panel" data-panel-target="main">BACK</button>
+        </section>
+
+        <section data-panel="credits" class="hidden">
+          <div class="eyebrow">THANK YOU</div>
+          <h2>CRED<span>ITS</span></h2>
+          <p>VELOCITY X is a free, open-source browser project.</p>
+          <p>Built with <strong>Three.js</strong>, <strong>Vite</strong> and plain JavaScript.</p>
+          <p class="note">Everything in the world is generated in code, so there are no external models to license.</p>
+          <button class="secondary-btn" data-action="show-panel" data-panel-target="main">BACK</button>
+        </section>
+      </div>
+    </div>
+
+    <!-- Pause -->
+    <div id="pause" class="screen hidden">
+      <div class="card">
+        <div class="eyebrow">PAUSED</div>
+        <h2>RACE <span>PAUSED</span></h2>
+        <p>The road will still be here when you get back.</p>
+        <button class="primary-btn" data-action="resume">RESUME <span>↗</span></button>
+        <button class="secondary-btn" data-action="restart">RESTART DRIVE</button>
+        <button class="secondary-btn" data-action="settings" data-from="pause">SETTINGS</button>
+        <button class="secondary-btn" data-action="to-menu">MAIN MENU</button>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div id="settings" class="screen hidden">
+      <div class="card">
+        <div class="eyebrow">OPTIONS</div>
+        <h2>GRAPH<span>ICS</span></h2>
+        <p class="label">QUALITY</p>
+        <div class="segmented">
+          <button data-action="quality" data-quality="low">LOW</button>
+          <button data-action="quality" data-quality="medium">MEDIUM</button>
+          <button data-action="quality" data-quality="high">HIGH</button>
+        </div>
+        <p class="note">Low removes shadows and renders at lower resolution. High is best on a dedicated GPU.</p>
+        <p class="label">MINI-MAP</p>
+        <div class="segmented">
+          <button id="minimapToggle" data-action="minimap">ON</button>
+        </div>
+        <button class="secondary-btn" data-action="settings-back">BACK</button>
+      </div>
+    </div>
+
+    <!-- In-game HUD -->
+    <div id="hud" class="hidden">
+      <header class="topbar">
+        <div class="brand">V<span>X</span></div>
+        <div class="route"><span class="live-dot"></span><span id="routeName">HIGHWAY RING</span></div>
+        <div class="top-actions">
+          <button class="icon-btn" data-action="camera" aria-label="Change camera">C</button>
+          <button class="icon-btn" data-action="reset" aria-label="Reset car">R</button>
+          <button class="icon-btn" data-action="settings" data-from="pause" aria-label="Settings">⚙</button>
+          <button class="icon-btn" data-action="pause" aria-label="Pause">Ⅱ</button>
+        </div>
+      </header>
+
+      <section class="stats">
+        <div><span class="eyebrow">TIME</span><strong id="statTime">00:00.0</strong></div>
+        <div><span class="eyebrow">DISTANCE</span><strong id="statDist">0.00 km</strong></div>
+        <div><span class="eyebrow">TOP SPEED</span><strong id="statTop">0 km/h</strong></div>
+      </section>
+
+      <div id="minimapWrap" class="minimap-wrap">
+        <canvas id="minimap" width="300" height="300"></canvas>
+      </div>
+
+      <section class="speedo">
+        <div class="gear" id="gear">N</div>
+        <div class="speed"><span id="speed">000</span><small>KM/H</small></div>
+        <div class="rpm">
+          <div class="rpm-bar"><div id="rpmFill"></div></div>
+          <span class="rpm-label">RPM <b id="rpm">900</b></span>
+        </div>
+      </section>
+
+      <div class="hint">W A S D · SPACE HANDBRAKE · C CAMERA · R RESET · ESC PAUSE</div>
+      <div id="toast" class="toast hidden"></div>
+
+      <div id="touch">
+        <div class="touch-group left">
+          <button data-touch="left" aria-label="Steer left">◀</button>
+          <button data-touch="right" aria-label="Steer right">▶</button>
+        </div>
+        <div class="touch-group right">
+          <button data-touch="brake" class="brake">BRAKE</button>
+          <button data-touch="gas" class="gas">GAS</button>
+          <button data-touch="hb" class="hb">HAND</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

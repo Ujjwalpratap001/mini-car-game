@@ -1,0 +1,72 @@
+// Headless checks for the driving model and the road/terrain data.
+// Run with: npm test
+import { Vehicle, CAR } from '../src/physics.js';
+import { getSpawnPose, getRoutes, getSamples, groundHeight } from '../src/roads.js';
+
+let failures = 0;
+function check(name, ok, detail = '') {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
+  if (!ok) failures++;
+}
+
+const DT = 1 / 60;
+const drive = (v, inp, seconds) => {
+  for (let t = 0; t < seconds; t += DT) v.update(inp, DT);
+};
+const NONE = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+
+// 1. World data
+const routes = getRoutes();
+const samples = getSamples();
+const bridges = samples.filter((s) => s.bridge).length;
+check('road network has 6 routes', routes.length === 6, `${routes.length} routes`);
+check('bridges were generated over lakes', bridges > 60, `${bridges} bridge samples`);
+
+const spawn = getSpawnPose();
+check('spawn point is on dry land', groundHeight(spawn.x, spawn.z) > 1.5,
+  `ground ${groundHeight(spawn.x, spawn.z).toFixed(2)} m`);
+
+// 2. Acceleration
+const v = new Vehicle();
+v.reset(spawn.x, spawn.z, spawn.yaw);
+drive(v, { ...NONE, throttle: 1 }, 10);
+const kmh10 = v.speed * 3.6;
+check('throttle builds speed', kmh10 > 90, `${kmh10.toFixed(0)} km/h after 10 s`);
+check('speed never exceeds the top speed', v.speed <= CAR.MAX_FWD * 1.06, `${v.speed.toFixed(1)} m/s`);
+
+// 3. Braking: slows to a stop, then holding brake reverses at the top reverse speed
+drive(v, { ...NONE, brake: 1 }, 2.5);
+check('brake slows the car down', v.forwardSpeed < 1, `${v.forwardSpeed.toFixed(2)} m/s`);
+drive(v, { ...NONE, brake: 1 }, 6);
+check('holding brake reverses at top reverse speed',
+  Math.abs(v.forwardSpeed + CAR.MAX_REV) < 1.5, `${v.forwardSpeed.toFixed(2)} m/s`);
+
+// 4. Releasing the pedals lets the car coast to a halt
+drive(v, NONE, 15);
+check('coasting with no input comes to rest', Math.abs(v.speed) < 0.5, `${v.speed.toFixed(2)} m/s`);
+
+// 5. Steering turns the car to the right when steer = +1
+v.reset(spawn.x, spawn.z, spawn.yaw);
+const yaw0 = v.yaw;
+drive(v, { ...NONE, throttle: 1, steer: 1 }, 4);
+check('steer right increases yaw', v.yaw - yaw0 > 0.3, `yaw change ${(v.yaw - yaw0).toFixed(2)} rad`);
+
+// 6. Handbrake drift: sideways slip builds up
+v.reset(spawn.x, spawn.z, spawn.yaw);
+drive(v, { ...NONE, throttle: 1 }, 6);
+drive(v, { throttle: 1, brake: 0, steer: 1, handbrake: true }, 1.5);
+const slip = Math.abs(v.lateral);
+check('handbrake drift produces sideways slip', slip > 1, `lateral ${slip.toFixed(2)} m/s`);
+
+// 7. Water acts as a wall: drive towards a lake and never end up underwater
+v.reset(420, -150, Math.PI); // north shore of the big lake, facing south
+let minGround = Infinity;
+for (let t = 0; t < 15; t += DT) {
+  v.update({ ...NONE, throttle: 1 }, DT);
+  minGround = Math.min(minGround, groundHeight(v.x, v.z));
+}
+check('lake shore blocks the car (no driving into water)', minGround > -0.25,
+  `lowest ground touched ${minGround.toFixed(2)} m`);
+
+console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) failed.`);
+process.exit(failures === 0 ? 0 : 1);
