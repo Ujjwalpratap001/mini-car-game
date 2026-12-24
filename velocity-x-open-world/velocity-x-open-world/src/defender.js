@@ -358,8 +358,8 @@ export function buildDefender() {
   // Four forward-facing roof spotlights.
   for (let i = 0; i < 4; i++) {
     const x = (i - 1.5) * 0.39;
-    const lamp = discGroup(rack, 'RoofLight_' + (i + 1), x, 2.015, 0.91, 0.105, 0.12, steel, 'z');
-    cylinder(lamp, 'RoofLight_Lens', roofLampMat, 0.082, 0.018, [0, 0, 0.07], 'z');
+    const lamp = discGroup(rack, 'RoofLight_' + (i + 1), x, 1.965, 0.91, 0.08, 0.12, steel, 'z');
+    cylinder(lamp, 'RoofLight_Lens', roofLampMat, 0.060, 0.018, [0, 0, 0.07], 'z');
     bar(rack, 'RoofLight_Bracket', steel, [x, 1.92, 0.84], [x, 1.95, 0.91], 0.018);
   }
 
@@ -402,7 +402,7 @@ export function buildDefender() {
     box(chassis, 'Side_Step', steel, [0.18, 0.07, 1.52], [side * 0.97, 0.29, 0]);
     box(chassis, 'Fuel_Filler', steel, [0.025, 0.12, 0.16], [side * 0.925, 1.02, -1.67]);
   }
-  cylinder(chassis, 'Exhaust_Tip', chrome, 0.055, 0.28, [0.63, 0.28, -1.78], 'z', 16);
+  cylinder(chassis, 'Exhaust_Tip_Mesh', chrome, 0.055, 0.28, [0.63, 0.28, -1.78], 'z', 16);
 
   // Named steering/wheel pivots; the existing controller drives these pivots.
   const wheels = [];
@@ -468,7 +468,7 @@ export function buildDefender() {
   cameraHood.position.set(0, 1.32, 1.24);
   chassis.add(cameraHood);
   const exhaustSocket = new THREE.Object3D();
-  exhaustSocket.name = 'Exhaust_Tip_Socket';
+  exhaustSocket.name = 'Exhaust_Tip';
   exhaustSocket.position.set(0.63, 0.28, -1.94);
   chassis.add(exhaustSocket);
 
