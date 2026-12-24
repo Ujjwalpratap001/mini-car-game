@@ -291,7 +291,7 @@ export default {
     {
       "name": "GLA University - Academic / Admin",
       "center_px": [
-        775,
+        620,
         300
       ],
       "width_m": 60,
