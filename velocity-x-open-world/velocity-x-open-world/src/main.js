@@ -68,7 +68,7 @@ function createRenderer() {
 }
 
 function applyQuality(name) {
-  const cfg = QUALITY[name];
+  const cfg = QUALITY[name] || QUALITY.medium;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, cfg.cap));
   renderer.shadowMap.enabled = cfg.shadow > 0;
   sun.castShadow = cfg.shadow > 0;
@@ -212,10 +212,27 @@ function toggleMinimap() {
   syncMinimapButton();
 }
 
+function disposeCarModel(model) {
+  const geometries = new Set();
+  const materials = new Set();
+  model.root.traverse((object) => {
+    if (object.geometry) geometries.add(object.geometry);
+    if (object.material) {
+      for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+        materials.add(material);
+      }
+    }
+  });
+  geometries.forEach((geometry) => geometry.dispose());
+  materials.forEach((material) => material.dispose());
+}
+
 function chooseCar(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= CAR_COLORS.length) return;
   settings.car = index;
   saveSettings(settings);
   scene.remove(car.root);
+  disposeCarModel(car);
   car = buildCar(CAR_COLORS[index].color);
   scene.add(car.root);
   syncCarButtons();
@@ -298,7 +315,9 @@ async function boot() {
   }
 
   renderer = createRenderer();
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmremGenerator.dispose();
   scene.environmentIntensity = 0.55;
 
   world = await buildWorld(scene, (p, msg) => {
