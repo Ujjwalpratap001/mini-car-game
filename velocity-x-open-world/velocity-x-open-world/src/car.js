@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { drivingHeight } from './roads.js';
+import { buildDefender } from './defender.js';
 
 // Builds a low, wide sports car from extruded profiles and detail meshes.
 // The car's front points along local +Z. Wheel bottoms sit at y = 0.
-export function buildCar(colorHex) {
+export function buildCar(colorHex, vehicleType = 'sports') {
+  if (vehicleType === 'defender') return buildDefender();
   const root = new THREE.Group();
   const tilt = new THREE.Group();   // body roll and pitch live here
   const shell = new THREE.Group();  // body, cabin and details
@@ -107,7 +109,7 @@ export function buildCar(colorHex) {
       spin.add(m);
     }
     tilt.add(pivot);
-    wheels.push({ pivot, spin, front });
+    wheels.push({ pivot, spin, front, radius: 0.37 });
   }
 
   return { root, tilt, shell, wheels, body: null, paint };
@@ -164,7 +166,7 @@ export function syncCar(car, v, dt, hidden) {
   car.tilt.rotation.z += (targetRoll - car.tilt.rotation.z) * rollBlend;
 
   for (const w of car.wheels) {
-    w.spin.rotation.x -= (v.forwardSpeed * dt) / 0.37;
+    w.spin.rotation.x -= (v.forwardSpeed * dt) / (w.radius || 0.37);
     if (w.front) w.pivot.rotation.y = v.steerAngle;
   }
 }
