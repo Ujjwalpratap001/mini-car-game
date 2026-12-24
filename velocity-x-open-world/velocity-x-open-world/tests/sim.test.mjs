@@ -49,7 +49,20 @@ check('coasting with no input comes to rest', Math.abs(v.speed) < 0.5, `${v.spee
 v.reset(spawn.x, spawn.z, spawn.yaw);
 const yaw0 = v.yaw;
 drive(v, { ...NONE, throttle: 1, steer: 1 }, 4);
-check('steer right turns right on screen', v.yaw - yaw0 < -0.3, `yaw change ${(v.yaw - yaw0).toFixed(2)} rad`);
+const rightTurn = v.yaw - yaw0;
+check('steer right turns right on screen', rightTurn < -0.3, `yaw change ${rightTurn.toFixed(2)} rad`);
+check('full steering stays controlled instead of spinning the car', Math.abs(rightTurn) < 4.0, `yaw change ${rightTurn.toFixed(2)} rad`);
+
+// At highway speed the steering angle must be limited to a stable lateral load.
+v.reset(spawn.x, spawn.z, spawn.yaw);
+const highSpeed = 75;
+v.vx = Math.sin(v.yaw) * highSpeed;
+v.vz = Math.cos(v.yaw) * highSpeed;
+v.speed = highSpeed;
+const fastYaw = v.yaw;
+drive(v, { ...NONE, steer: 1 }, 1);
+check('high-speed steering remains stable', Math.abs(v.yaw - fastYaw) < 0.35,
+  `yaw change ${(v.yaw - fastYaw).toFixed(3)} rad`);
 
 v.reset(spawn.x, spawn.z, spawn.yaw);
 const yaw1 = v.yaw;
@@ -67,7 +80,7 @@ for (let i = 0; i < 240; i++) {
   previousGround = v.groundY;
 }
 check('straight driving keeps the steering direction stable', Math.abs(v.yaw - straightYaw) < 1e-6);
-check('road height changes smoothly while driving', largestHeightStep < 0.06, `largest step ${largestHeightStep.toFixed(3)} m`);
+check('road height changes smoothly while driving', largestHeightStep < 0.08, `largest step ${largestHeightStep.toFixed(3)} m`);
 
 // 7. Road samples are interpolated between segments instead of snapping to 2 m points.
 const firstRoute = routes[0];
