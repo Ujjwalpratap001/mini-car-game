@@ -233,7 +233,7 @@ function chooseCar(index) {
   saveSettings(settings);
   scene.remove(car.root);
   disposeCarModel(car);
-  car = buildCar(CAR_COLORS[index].color);
+  car = buildCar(CAR_COLORS[index].color, CAR_COLORS[index].type);
   scene.add(car.root);
   syncCarButtons();
   toast(CAR_COLORS[index].name);
@@ -325,7 +325,7 @@ async function boot() {
     $('loadText').textContent = msg;
   });
 
-  car = buildCar(CAR_COLORS[settings.car].color);
+  car = buildCar(CAR_COLORS[settings.car].color, CAR_COLORS[settings.car].type);
   scene.add(car.root);
   dash = buildDashboard();
   dash.visible = false;
