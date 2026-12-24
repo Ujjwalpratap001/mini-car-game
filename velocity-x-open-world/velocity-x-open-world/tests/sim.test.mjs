@@ -136,7 +136,7 @@ check('Defender has four named, steerable wheel pivots',
   defender.wheels.length === 4 &&
   ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'].every((name) => modelNames.has(name)));
 check('Defender has roof rack, four spotlights, spare and ladder',
-  ['RoofRack', 'RoofLight_1', 'RoofLight_2', 'RoofLight_3', 'RoofLight_4', 'SpareWheel', 'Rear_Ladder']
+  ['RoofRack', 'RoofLight_1', 'RoofLight_2', 'RoofLight_3', 'RoofLight_4', 'SpareWheel', 'Rear_Ladder', 'Taillight_L', 'Taillight_R', 'Brake_Mat', 'Reverse_Mat']
     .every((name) => modelNames.has(name)));
 check('Defender exposes doors, camera sockets and collider proxies',
   ['Door_FL', 'Door_FR', 'Door_Rear', 'Camera_Chase', 'Camera_Hood', 'Seat_Driver',
