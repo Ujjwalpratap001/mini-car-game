@@ -1,11 +1,20 @@
 import { getRoutes, getSamples, nearestRoad } from './roads.js';
 import { LAKES, MOUNTAINS } from './terrain.js';
-import { HALF_WORLD, WORLD_SIZE } from './config.js';
+import { HALF_WORLD, WORLD_SIZE, GLA_CAMPUS_ORIGIN } from './config.js';
+import CAMPUS_MAP from '../data/gla-campus.js';
 
 const $ = (id) => document.getElementById(id);
 const MAP_PX = 1000;                  // resolution of the full-world map
-const PX_PER_M = MAP_PX / WORLD_SIZE; // 0.5 px per metre
+const PX_PER_M = MAP_PX / WORLD_SIZE; // 0.25 px per metre
 const VIEW_M = 320;                   // metres shown in the minimap
+const GLA_TARGET = {
+  x: GLA_CAMPUS_ORIGIN.x + (CAMPUS_MAP.spawn.point_px[0] - CAMPUS_MAP.frame.origin_px[0]) * CAMPUS_MAP.frame.metres_per_px,
+  z: GLA_CAMPUS_ORIGIN.z + (CAMPUS_MAP.spawn.point_px[1] - CAMPUS_MAP.frame.origin_px[1]) * CAMPUS_MAP.frame.metres_per_px
+};
+
+function formatDistance(metres) {
+  return metres < 1000 ? `${Math.round(metres)} M` : `${(metres / 1000).toFixed(1)} KM`;
+}
 
 // Full-world map drawn once: terrain hints, lakes, mountains and roads
 function buildMapBackground() {
@@ -35,9 +44,8 @@ function buildMapBackground() {
   }
 
   const samples = getSamples();
-  g.strokeStyle = '#d6dae0';
-  g.lineWidth = 6;
   g.lineJoin = 'round';
+  g.lineCap = 'round';
   for (const r of getRoutes()) {
     g.beginPath();
     for (let k = 0; k < r.count; k++) {
@@ -47,6 +55,11 @@ function buildMapBackground() {
       else g.lineTo(px, py);
     }
     if (r.closed) g.closePath();
+
+    // Delhi Road gets a distinct highlight so the GLA approach is easy to spot.
+    const isDelhiRoad = r.name === 'DELHI ROAD';
+    g.strokeStyle = isDelhiRoad ? '#f4c95d' : '#d6dae0';
+    g.lineWidth = isDelhiRoad ? 12 : 6;
     g.stroke();
   }
   return c;
@@ -68,6 +81,8 @@ export class Hud {
     this.distEl = $('statDist');
     this.topEl = $('statTop');
     this.routeEl = $('routeName');
+    this.mapRoadEl = $('mapRoadName');
+    this.mapTargetEl = $('mapTargetDistance');
     this.canvas = $('minimap');
     this.ctx = this.canvas.getContext('2d');
     this.bg = buildMapBackground();
@@ -100,11 +115,65 @@ export class Hud {
       }
       if (name !== this.lastRouteName) {
         this.routeEl.textContent = name;
+        this.mapRoadEl.textContent = name;
         this.lastRouteName = name;
       }
+      const distanceToGla = Math.hypot(GLA_TARGET.x - v.x, GLA_TARGET.z - v.z);
+      this.mapTargetEl.textContent = `GLA → ${formatDistance(distanceToGla)}`;
     }
 
     this.drawMap(v);
+  }
+
+  drawTargetDirection(v, width, height) {
+    const g = this.ctx;
+    const dx = GLA_TARGET.x - v.x;
+    const dz = GLA_TARGET.z - v.z;
+    const mapScale = width / VIEW_M;
+    const offsetX = dx * mapScale;
+    const offsetY = dz * mapScale;
+    const limitX = width / 2 - 22;
+    const limitY = height / 2 - 22;
+    const scale = Math.min(
+      1,
+      limitX / Math.max(Math.abs(offsetX), 0.001),
+      limitY / Math.max(Math.abs(offsetY), 0.001)
+    );
+    const markerX = width / 2 + offsetX * scale;
+    const markerY = height / 2 + offsetY * scale;
+    const angle = Math.atan2(offsetY, offsetX) + Math.PI / 2;
+
+    // A gold arrow stays at the map edge while GLA is outside the visible 320 m window.
+    g.save();
+    g.translate(markerX, markerY);
+    g.rotate(angle);
+    g.beginPath();
+    g.moveTo(0, -10);
+    g.lineTo(-7, 7);
+    g.lineTo(0, 4);
+    g.lineTo(7, 7);
+    g.closePath();
+    g.fillStyle = '#ffd166';
+    g.strokeStyle = '#15202a';
+    g.lineWidth = 2;
+    g.fill();
+    g.stroke();
+    g.restore();
+
+    const labelWidth = 30;
+    const labelHeight = 17;
+    const labelX = Math.max(3, Math.min(width - labelWidth - 3, markerX - labelWidth / 2));
+    const labelY = Math.max(3, Math.min(height - labelHeight - 3, markerY + (offsetY >= 0 ? -24 : 8)));
+    g.fillStyle = 'rgba(8, 14, 27, 0.9)';
+    g.fillRect(labelX, labelY, labelWidth, labelHeight);
+    g.strokeStyle = '#ffd166';
+    g.lineWidth = 1;
+    g.strokeRect(labelX, labelY, labelWidth, labelHeight);
+    g.fillStyle = '#fff4cf';
+    g.font = '800 10px Inter, Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('GLA', labelX + labelWidth / 2, labelY + labelHeight / 2);
   }
 
   drawMap(v) {
@@ -121,7 +190,9 @@ export class Hud {
     g.clearRect(0, 0, W, H);
     g.drawImage(this.bg, sx, sy, src, src, 0, 0, W, H);
 
-    // Player arrow at the car's position on the map
+    // GLA destination arrow and the player's position share the same north-up map.
+    this.drawTargetDirection(v, W, H);
+
     const px = ((cx - sx) / src) * W;
     const py = ((cy - sy) / src) * H;
     g.save();
