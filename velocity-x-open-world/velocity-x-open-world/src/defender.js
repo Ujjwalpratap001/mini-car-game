@@ -276,19 +276,19 @@ export function buildDefender() {
     bar(chassis, 'Windscreen_A_Pillar', paintDark, [x, 1.18, 0.88], [x * 0.96, 1.86, 0.65], 0.04);
   }
 
-  // Rear barn doors and rear glazing.
-  box(chassis, 'Rear_Barn_Door_Left', paint, [0.82, 0.86, 0.07], [-0.41, 1.02, -2.16]);
-  box(chassis, 'Rear_Barn_Door_Right', paint, [0.82, 0.86, 0.07], [0.41, 1.02, -2.16]);
-  box(chassis, 'Rear_Glass', glass, [1.43, 0.48, 0.018], [0, 1.52, -2.205]);
-  box(chassis, 'Rear_Glass_Divider', paintDark, [0.045, 0.55, 0.035], [0, 1.51, -2.22]);
-  box(chassis, 'Rear_Door_Handle', steel, [0.12, 0.055, 0.035], [0.64, 1.02, -2.22]);
-  for (const x of [-0.77, 0.77]) {
-    box(chassis, 'Rear_Door_Hinge', chrome, [0.06, 0.16, 0.055], [x, 1.09, -2.22]);
-  }
+  // Hinged split rear door and glazing are children of one named pivot group.
   const rearDoor = new THREE.Group();
   rearDoor.name = 'Door_Rear';
   rearDoor.position.set(0, 0, -2.17);
   chassis.add(rearDoor);
+  box(rearDoor, 'Rear_Barn_Door_Left', paint, [0.82, 0.86, 0.07], [-0.41, 1.02, 0.01]);
+  box(rearDoor, 'Rear_Barn_Door_Right', paint, [0.82, 0.86, 0.07], [0.41, 1.02, 0.01]);
+  box(rearDoor, 'Rear_Glass', glass, [1.43, 0.48, 0.018], [0, 1.52, -0.035]);
+  box(rearDoor, 'Rear_Glass_Divider', paintDark, [0.045, 0.55, 0.035], [0, 1.51, -0.05]);
+  box(rearDoor, 'Rear_Door_Handle', steel, [0.12, 0.055, 0.035], [0.64, 1.02, -0.05]);
+  for (const x of [-0.77, 0.77]) {
+    box(rearDoor, 'Rear_Door_Hinge', chrome, [0.06, 0.16, 0.055], [x, 1.09, -0.05]);
+  }
 
   // Front grille, round lamps, indicator lenses and heavy utility bumpers.
   box(chassis, 'Front_Grille', trim, [0.78, 0.37, 0.055], [0, 0.94, 2.125]);
@@ -301,10 +301,14 @@ export function buildDefender() {
     cylinder(head, 'Headlight_Lens', headlampMat, 0.135, 0.018, [0, 0, 0.045], 'z');
     cylinder(chassis, 'Front_Indicator', roofLampMat, 0.055, 0.025,
       [side * 0.84, 0.86, 2.13], 'z', 16);
-    box(chassis, 'Taillight_Housing', steel, [0.17, 0.28, 0.07], [side * 0.76, 0.91, -2.20]);
-    box(chassis, 'Taillight_L', tailMat, [0.12, 0.12, 0.025], [side * 0.76, 0.96, -2.245]);
-    box(chassis, 'Brake_Mat', tailMat, [0.12, 0.07, 0.025], [side * 0.76, 0.85, -2.245]);
-    box(chassis, 'Reverse_Mat', reverseMat, [0.12, 0.06, 0.025], [side * 0.76, 0.78, -2.245]);
+    const tailLamp = new THREE.Group();
+    tailLamp.name = side < 0 ? 'Taillight_L' : 'Taillight_R';
+    tailLamp.position.set(side * 0.76, 0.91, -2.20);
+    chassis.add(tailLamp);
+    box(tailLamp, 'Taillight_Housing', steel, [0.17, 0.28, 0.07], [0, 0, 0]);
+    box(tailLamp, 'Brake_Mat', tailMat, [0.12, 0.07, 0.025], [0, -0.06, -0.055]);
+    box(tailLamp, 'Taillight_Lens', tailMat, [0.12, 0.10, 0.025], [0, 0.045, -0.055]);
+    box(tailLamp, 'Reverse_Mat', reverseMat, [0.12, 0.06, 0.025], [0, -0.13, -0.055]);
   }
   box(chassis, 'Front_Bumper', steel, [2.02, 0.19, 0.19], [0, 0.48, 2.16]);
   box(chassis, 'Front_Bumper_Centre', paintDark, [0.58, 0.13, 0.22], [0, 0.50, 2.25]);
@@ -366,8 +370,8 @@ export function buildDefender() {
   // Rear-mounted full-size spare tyre on the split rear door.
   const spare = new THREE.Group();
   spare.name = 'SpareWheel';
-  spare.position.set(0, 1.02, -2.265);
-  chassis.add(spare);
+  spare.position.set(0, 1.02, -0.095);
+  rearDoor.add(spare);
   cylinder(spare, 'Spare_Tire', rubber, 0.39, 0.22, [0, 0, 0], 'z', 36);
   cylinder(spare, 'Spare_Rim', chrome, 0.215, 0.235, [0, 0, -0.012], 'z', 24);
   cylinder(spare, 'Spare_Hub', steel, 0.105, 0.245, [0, 0, -0.02], 'z', 20);
