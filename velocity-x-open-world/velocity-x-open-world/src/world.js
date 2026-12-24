@@ -118,7 +118,7 @@ function buildRoads(scene) {
 
 // ---------------- Lakes ----------------
 function buildWater(scene) {
-  const seg = 140;
+  const seg = 96;
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const base = Float32Array.from(geo.attributes.position.array);
@@ -134,8 +134,14 @@ function buildWater(scene) {
   mesh.receiveShadow = true;
   scene.add(mesh);
 
+  let updateAccumulator = 0;
   return {
-    update(t) {
+    // Water animation does not need a full vertex/normal rebuild every render frame.
+    update(t, dt) {
+      updateAccumulator += dt;
+      if (updateAccumulator < 1 / 24) return;
+      updateAccumulator %= 1 / 24;
+
       const p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const x = base[i * 3];
@@ -274,7 +280,7 @@ export async function buildWorld(scene, onProgress) {
 
   return {
     update(t, dt, camPos) {
-      water.update(t);
+      water.update(t, dt);
       clouds.update(dt);
       sky.position.copy(camPos);
     }
