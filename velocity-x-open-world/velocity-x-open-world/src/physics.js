@@ -13,7 +13,9 @@ export const CAR = {
   DRAG: 0.0042,     // air drag (quadratic)
   ROLL: 0.5,        // rolling resistance
   HANDBRAKE: 9,     // handbrake deceleration, m/s^2
-  RADIUS: 1.25      // collision radius of the car
+  RADIUS: 1.25,     // collision radius of the car
+  MAX_LATERAL_ACCEL: 10,
+  MAX_STEER_ANGLE: 0.4
 };
 
 const GEAR_TOP = [13, 24, 36, 50, 66, 82]; // speed where each gear runs out (m/s)
@@ -95,8 +97,8 @@ export class Vehicle {
     const sp = Math.abs(vf);
     // Cap lateral acceleration so steering remains controllable at high speed.
     const maxSteer = Math.min(
-      0.58,
-      Math.atan((15 * CAR.WHEELBASE) / Math.max(sp * sp, 1))
+      CAR.MAX_STEER_ANGLE,
+      Math.atan((CAR.MAX_LATERAL_ACCEL * CAR.WHEELBASE) / Math.max(sp * sp, 1))
     );
     // In the chase view (+Z forward), screen-right corresponds to negative world yaw.
     const target = -inp.steer * maxSteer;
