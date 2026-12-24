@@ -115,30 +115,90 @@ function buildNetwork() {
 
 buildNetwork();
 
-// Closest road sample within the 3x3 neighbourhood of cells (exact for distances up to CELL)
+// Find the closest road segment and interpolate its height/tangent.
+ // Sampling only the nearest centre point caused small height steps as the car moved
+ // from one 2 m road sample to the next. Those steps made the chassis visibly wobble.
 export function nearestRoad(x, z) {
   const cx = Math.floor((x + HALF_WORLD) / CELL);
   const cz = Math.floor((z + HALF_WORLD) / CELL);
-  let best = null;
-  let bestD2 = Infinity;
+  let nearestIndex = -1;
+  let nearestSampleD2 = Infinity;
+
   for (let dx = -1; dx <= 1; dx++) {
     for (let dz = -1; dz <= 1; dz++) {
       const list = grid.get(cellKey(cx + dx, cz + dz));
       if (!list) continue;
       for (const idx of list) {
-        const s = samples[idx];
-        const d2 = (s.x - x) ** 2 + (s.z - z) ** 2;
-        if (d2 < bestD2) {
-          bestD2 = d2;
-          best = s;
+        const sample = samples[idx];
+        const d2 = (sample.x - x) ** 2 + (sample.z - z) ** 2;
+        if (d2 < nearestSampleD2) {
+          nearestSampleD2 = d2;
+          nearestIndex = idx;
         }
       }
     }
   }
-  return best ? { s: best, d: Math.sqrt(bestD2) } : null;
+
+  if (nearestIndex < 0) return null;
+
+  const nearestSample = samples[nearestIndex];
+  const route = routes[nearestSample.route];
+  const localIndex = nearestIndex - route.start;
+  const segmentStarts = new Set([nearestIndex]);
+
+  if (localIndex > 0) {
+    segmentStarts.add(nearestIndex - 1);
+  } else if (route.closed) {
+    segmentStarts.add(route.start + route.count - 1);
+  }
+
+  let best = null;
+  let bestD2 = Infinity;
+
+  for (const startIndex of segmentStarts) {
+    const startLocal = startIndex - route.start;
+    let endIndex;
+
+    if (startLocal === route.count - 1) {
+      if (!route.closed) continue;
+      endIndex = route.start;
+    } else {
+      endIndex = startIndex + 1;
+    }
+
+    const a = samples[startIndex];
+    const b = samples[endIndex];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const lengthSq = dx * dx + dz * dz;
+    if (lengthSq < 1e-8) continue;
+
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / lengthSq));
+    const px = a.x + dx * t;
+    const pz = a.z + dz * t;
+    const d2 = (x - px) ** 2 + (z - pz) ** 2;
+
+    if (d2 < bestD2) {
+      const length = Math.sqrt(lengthSq);
+      const raw = a.raw + (b.raw - a.raw) * t;
+      bestD2 = d2;
+      best = {
+        x: px,
+        z: pz,
+        tx: dx / length,
+        tz: dz / length,
+        y: a.y + (b.y - a.y) * t,
+        raw,
+        bridge: (a.bridge && b.bridge) || raw < -0.3,
+        route: a.route
+      };
+    }
+  }
+
+  return best ? { s: best, d: Math.sqrt(bestD2) } : { s: nearestSample, d: Math.sqrt(nearestSampleD2) };
 }
 
-// Ground height used by everything: terrain, road surface, bridges.
+// Terrain/deck foundation height. The visible asphalt ribbon is lifted by 0.30 m.
 export function groundHeight(x, z) {
   const raw = rawHeight(x, z);
   const n = nearestRoad(x, z);
@@ -151,6 +211,24 @@ export function groundHeight(x, z) {
     const t = (d - ROAD_HALF) / SHOULDER;
     const k = t * t * (3 - 2 * t);
     return s.y + (raw - s.y) * k;
+  }
+  return raw;
+}
+
+// Height of the surface the tyres should actually touch (asphalt is lifted above terrain).
+export function drivingHeight(x, z) {
+  const raw = rawHeight(x, z);
+  const n = nearestRoad(x, z);
+  if (!n) return raw;
+
+  const { s, d } = n;
+  if (s.bridge) return d <= ROAD_HALF + 0.6 ? s.y + 0.3 : raw;
+  if (d <= ROAD_HALF) return s.y + 0.3;
+  if (d < ROAD_HALF + SHOULDER) {
+    const t = (d - ROAD_HALF) / SHOULDER;
+    const k = t * t * (3 - 2 * t);
+    const shoulderSurface = s.y + 0.28;
+    return shoulderSurface + (raw - shoulderSurface) * k;
   }
   return raw;
 }
