@@ -34,7 +34,21 @@ GitHub Pages serves the game directly from the `main` branch, so pushing to
 
 Mobile touch controls are included, including nitro and camera buttons.
 Car tuning sliders (acceleration, top speed, steering, drift, suspension,
-brakes, nitro) and Low/Medium/High graphics presets are in Settings.
+brakes, nitro), Low/Medium/High graphics presets (High adds bloom) and
+Day/Sunset/Night time-of-day are in Settings.
+
+## Visual redesign (December 2026)
+
+Procedural canvas textures (asphalt, concrete, grass, dirt, roofs, facade
+variants), sky-derived environment reflections, warm sunset lighting with
+day/night presets, a landmark Main Gate, layered tree canopies, contact
+shadows, an H-frame cable-stayed bridge with real cable geometry, highway
+gantry signs, a circular navigation minimap drawn from the actual
+road/building data, and a gold-accent HUD. Research notes and honest limits
+are in `velocity-x-open-world/velocity-x-open-world/docs/REDESIGN-RESEARCH.md`.
+Campus geometry is derived from OpenStreetMap (© OpenStreetMap contributors,
+ODbL) plus labelled reference screenshots; building heights and some
+supplemental positions are estimates, not surveyed data.
 
 ## Development
 

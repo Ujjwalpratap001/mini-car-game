@@ -35,10 +35,13 @@ export function buildDefender() {
   chassis.name = 'Chassis_Mesh';
   tilt.add(chassis);
 
-  const paint = new THREE.MeshStandardMaterial({
-    color: 0x777b7e,
-    metalness: 0.15,
-    roughness: 0.45
+  const paint = new THREE.MeshPhysicalMaterial({
+    color: 0x6e7478,
+    metalness: 0.12,
+    roughness: 0.42,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 1.25
   });
   const paintDark = new THREE.MeshStandardMaterial({
     color: 0x565b60,
@@ -68,7 +71,8 @@ export function buildDefender() {
     transparent: true,
     opacity: 0.94,
     clearcoat: 0.8,
-    clearcoatRoughness: 0.04
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.6
   });
   const chrome = new THREE.MeshStandardMaterial({
     color: 0xaeb6bb,

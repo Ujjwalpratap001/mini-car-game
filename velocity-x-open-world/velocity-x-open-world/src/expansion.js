@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getRoutes, getSamples, groundHeight } from './roads.js';
 import { addBoxCollider } from './scenery.js';
+import { facadeTexture, roofMaps, concreteMaps, contactShadowMaterial } from './textures.js';
 
 // World expansion beyond the campus: a cable-stayed bridge over the lake
 // crossing, guardrails + lighting on the fast roads, and a small city
@@ -36,7 +37,8 @@ function buildCity(scene) {
   const group = new THREE.Group();
   group.name = 'VelocityX_City';
   scene.add(group);
-  const texture = cityWindowTexture();
+  const texture = facadeTexture('city');
+  const texture2 = facadeTexture('academic');
   const palette = [0xb8c0cc, 0x9fb4c8, 0xcbb59a, 0xa8b8a4, 0xc4a4a4, 0x8fa3b8];
   let seed = 9182;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -54,8 +56,8 @@ function buildCity(scene) {
     const w = 22 + random() * 16;
     const d = 20 + random() * 14;
     const h = 18 + random() * 52 + (i % 7 === 0 ? 26 : 0);
-    const map = texture.clone();
-    map.repeat.set(Math.max(1, w / 14), Math.max(1, h / 16));
+    const map = (i % 3 === 0 ? texture2 : texture).clone();
+    map.repeat.set(Math.max(0.8, w / 14), Math.max(0.8, h / 14.4));
     map.needsUpdate = true;
     const mat = new THREE.MeshStandardMaterial({
       color: palette[i % palette.length], map, roughness: 0.78, metalness: 0.08
@@ -66,9 +68,35 @@ function buildCity(scene) {
     tower.castShadow = true;
     tower.receiveShadow = true;
     group.add(tower);
+    // Sidewalk slab + contact shadow + glazed shop podium at street level
+    const walk = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 9, 0.35, d + 9),
+      new THREE.MeshStandardMaterial({ ...concreteMaps(), roughness: 0.95 })
+    );
+    walk.position.set(x, y - 0.1, z);
+    walk.receiveShadow = true;
+    group.add(walk);
+    const contact = new THREE.Mesh(new THREE.PlaneGeometry(w + 16, d + 16), contactShadowMaterial(0.8));
+    contact.rotation.x = -Math.PI / 2;
+    contact.position.set(x, y + 0.12, z);
+    contact.renderOrder = 1;
+    group.add(contact);
+    const podium = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 3.5, 4.6, d + 3.5),
+      new THREE.MeshStandardMaterial({ color: 0x2c4256, metalness: 0.4, roughness: 0.16, envMapIntensity: 1.3 })
+    );
+    podium.position.set(x, y + 1.8, z);
+    podium.castShadow = podium.receiveShadow = true;
+    group.add(podium);
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 5, 0.35, d + 5),
+      new THREE.MeshStandardMaterial({ color: [0xb5462f, 0x1f6f5c, 0xc9a24d, 0x2f5f8f][i % 4], roughness: 0.7 })
+    );
+    awning.position.set(x, y + 4.25, z);
+    group.add(awning);
     const roof = new THREE.Mesh(
       new THREE.BoxGeometry(w + 1, 1.1, d + 1),
-      new THREE.MeshStandardMaterial({ color: 0x4a5158, roughness: 0.9 })
+      new THREE.MeshStandardMaterial({ ...roofMaps(), roughness: 0.95 })
     );
     roof.position.set(x, y + h + 0.05, z);
     group.add(roof);
@@ -129,8 +157,9 @@ function buildCableStayedBridge(scene) {
   const group = new THREE.Group();
   group.name = 'CableStayedBridge';
   scene.add(group);
-  const steel = new THREE.MeshStandardMaterial({ color: 0xd7dde6, metalness: 0.55, roughness: 0.35 });
-  const cableMat = new THREE.LineBasicMaterial({ color: 0xe8f2fb, transparent: true, opacity: 0.9 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xe8ecf0, metalness: 0.45, roughness: 0.32 });
+  const steelDark = new THREE.MeshStandardMaterial({ color: 0x5a6672, metalness: 0.6, roughness: 0.4 });
+  const cableMat = new THREE.MeshStandardMaterial({ color: 0xf2f6fa, metalness: 0.35, roughness: 0.35 });
 
   // Two pylons at the thirds of the water crossing, cables fanning to the deck.
   const pylonAt = [Math.floor(samples.length * 0.33), Math.floor(samples.length * 0.68)];
@@ -142,10 +171,22 @@ function buildCableStayedBridge(scene) {
     for (const side of [-1, 1]) {
       const px = s.x + nx * side * (s.halfWidth + 1.6);
       const pz = s.z + nz * side * (s.halfWidth + 1.6);
-      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.15, 46, 10), steel);
-      pylon.position.set(px, s.y + 16, pz);
+      // Tapered H-frame pylon legs (boxes read as structure at distance)
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.7, 48, 2.6), steel);
+      pylon.position.set(px, s.y + 17, pz);
+      pylon.rotation.y = Math.atan2(s.tx, s.tz);
       pylon.castShadow = true;
       group.add(pylon);
+      const pylonCap = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.2, 3.0), steelDark);
+      pylonCap.position.set(px, s.y + 41.4, pz);
+      pylonCap.rotation.y = Math.atan2(s.tx, s.tz);
+      group.add(pylonCap);
+      const beacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.4, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xff3344, emissive: 0xff2233, emissiveIntensity: 2.6 })
+      );
+      beacon.position.set(px, s.y + 42.4, pz);
+      group.add(beacon);
       const top = new THREE.Vector3(px, s.y + 38.5, pz);
       for (let k = -9; k <= 9; k++) {
         if (k === 0) continue;
@@ -156,13 +197,64 @@ function buildCableStayedBridge(scene) {
         ));
       }
     }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry((s.halfWidth + 2) * 2, 1.1, 1.1), steel);
-    beam.position.set(s.x, s.y + 30, s.z);
-    beam.rotation.y = Math.atan2(s.tx, s.tz) + Math.PI / 2;
-    group.add(beam);
+    for (const beamY of [12, 30]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry((s.halfWidth + 2.4) * 2, 1.5, 1.4), steel);
+      beam.position.set(s.x, s.y + beamY, s.z);
+      beam.rotation.y = Math.atan2(s.tx, s.tz) + Math.PI / 2;
+      beam.castShadow = true;
+      group.add(beam);
+    }
   }
-  const cableGeo = new THREE.BufferGeometry().setFromPoints(cablePoints);
-  group.add(new THREE.LineSegments(cableGeo, cableMat));
+  // Cables as instanced cylinders: 1 px lines vanish at driving distance.
+  const cableCount = cablePoints.length / 2;
+  const cables = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.07, 0.07, 1, 5).translate(0, 0.5, 0),
+    cableMat, Math.max(1, cableCount));
+  const dummy = new THREE.Object3D();
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < cableCount; i++) {
+    const a = cablePoints[i * 2];
+    const b = cablePoints[i * 2 + 1];
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    dummy.position.copy(a);
+    dummy.quaternion.setFromUnitVectors(up, dir.normalize());
+    dummy.scale.set(1, len, 1);
+    dummy.updateMatrix();
+    cables.setMatrixAt(i, dummy.matrix);
+  }
+  cables.count = cableCount;
+  cables.instanceMatrix.needsUpdate = true;
+  cables.frustumCulled = false;
+  group.add(cables);
+  // Deck edge girders + railing posts along the whole crossing
+  const girderSegs = [];
+  for (let k = 0; k + 4 < samples.length; k += 4) {
+    const a = samples[k];
+    const b = samples[k + 4];
+    for (const side of [-1, 1]) {
+      girderSegs.push([
+        [a.x - a.tz * side * (a.halfWidth + 0.7), a.y + 0.55, a.z + a.tx * side * (a.halfWidth + 0.7)],
+        [b.x - b.tz * side * (b.halfWidth + 0.7), b.y + 0.55, b.z + b.tx * side * (b.halfWidth + 0.7)]
+      ]);
+    }
+  }
+  const girders = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.45, 1.0, 1), steelDark, Math.max(1, girderSegs.length));
+  girderSegs.forEach(([a, b], i) => {
+    const dx = b[0] - a[0];
+    const dz = b[2] - a[2];
+    dummy.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    dummy.quaternion.identity();
+    dummy.rotation.set(Math.atan2(a[1] - b[1], Math.hypot(dx, dz) || 1), Math.atan2(dx, dz), 0, 'YXZ');
+    dummy.scale.set(1, 1, Math.hypot(dx, dz, b[1] - a[1]) || 1);
+    dummy.updateMatrix();
+    girders.setMatrixAt(i, dummy.matrix);
+  });
+  girders.count = girderSegs.length;
+  girders.instanceMatrix.needsUpdate = true;
+  girders.frustumCulled = false;
+  group.add(girders);
 }
 
 function buildGuardrailsAndLights(scene) {
@@ -173,6 +265,8 @@ function buildGuardrailsAndLights(scene) {
   for (const name of fastRoutes) {
     const samples = routeSamples(name);
     samples.forEach((s, k) => {
+      // No guardrails across the GLA Main Gate junction / campus approach.
+      if (Math.hypot(s.x - 920, s.z - 30) < 120) return;
       const nx = -s.tz;
       const nz = s.tx;
       const off = (s.halfWidth ?? 5.5) + 1.1;
@@ -230,8 +324,8 @@ function buildGuardrailsAndLights(scene) {
     const dz = b[2] - a[2];
     const len = Math.hypot(dx, dz) || 1;
     dummy.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-    dummy.rotation.set(0, Math.atan2(dx, dz), 0);
-    dummy.scale.set(1, 1, len);
+    dummy.rotation.set(Math.atan2(a[1] - b[1], len), Math.atan2(dx, dz), 0, 'YXZ');
+    dummy.scale.set(1, 1, Math.hypot(len, b[1] - a[1]));
     dummy.updateMatrix();
     rails.setMatrixAt(i, dummy.matrix);
   });
@@ -271,8 +365,67 @@ function buildGuardrailsAndLights(scene) {
   scene.add(poles, heads);
 }
 
+function gantrySign(text, sub) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0b5d3b';
+  ctx.fillRect(0, 0, 1024, 256);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(10, 10, 1004, 236);
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.font = '900 92px Arial';
+  ctx.fillText(text, 512, 118);
+  ctx.font = '700 54px Arial';
+  ctx.fillStyle = '#ffe9a8';
+  ctx.fillText(sub, 512, 200);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function buildGantries(scene) {
+  const steel = new THREE.MeshStandardMaterial({ color: 0x8b959e, metalness: 0.65, roughness: 0.35 });
+  const placements = [
+    { route: 'DELHI ROAD', at: 0.45, text: 'GLA UNIVERSITY', sub: 'MATHURA  •  KEEP LEFT' },
+    { route: 'COASTAL HIGHWAY', at: 0.35, text: 'VELOCITY CITY', sub: 'LAKESIDE BRIDGE  →' },
+    { route: 'HIGHWAY RING', at: 0.62, text: 'DELHI ROAD', sub: 'GLA UNIVERSITY  →' }
+  ];
+  for (const p of placements) {
+    const samples = routeSamples(p.route);
+    if (!samples.length) continue;
+    const s = samples[Math.floor(samples.length * p.at)];
+    const group = new THREE.Group();
+    group.position.set(s.x, s.y, s.z);
+    group.rotation.y = Math.atan2(s.tx, s.tz);
+    const span = (s.halfWidth ?? 5.5) * 2 + 4;
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 7.6, 8), steel);
+      post.position.set(side * span / 2, 3.8, 0);
+      post.castShadow = true;
+      group.add(post);
+    }
+    const truss = new THREE.Mesh(new THREE.BoxGeometry(span, 0.5, 0.5), steel);
+    truss.position.y = 7.4;
+    group.add(truss);
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.min(15, span - 2), 3.4, 0.25),
+      new THREE.MeshStandardMaterial({ map: gantrySign(p.text, p.sub), roughness: 0.45 })
+    );
+    board.position.y = 5.4;
+    board.castShadow = true;
+    group.add(board);
+    scene.add(group);
+  }
+}
+
 export function buildExpansion(scene) {
   buildCity(scene);
   buildCableStayedBridge(scene);
   buildGuardrailsAndLights(scene);
+  buildGantries(scene);
 }

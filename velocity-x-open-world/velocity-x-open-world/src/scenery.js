@@ -147,7 +147,7 @@ export function buildScenery(scene) {
 
   // ---------- Trees ----------
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a4130, roughness: 0.95 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: true });
 
   const pineTrunk = new THREE.CylinderGeometry(0.22, 0.3, 3.4, 6).translate(0, 1.7, 0);
   const pineFoliage = mergeAll([
@@ -155,13 +155,19 @@ export function buildScenery(scene) {
     new THREE.ConeGeometry(1.8, 4.2, 8).translate(0, 7.1, 0)
   ]);
   const roundTrunk = new THREE.CylinderGeometry(0.24, 0.32, 3, 6).translate(0, 1.5, 0);
+  const roundBlob = (r, x, y, z) => {
+    const g = new THREE.IcosahedronGeometry(r, 1);
+    g.scale(1, 0.74, 1);
+    g.translate(x, y, z);
+    return g;
+  };
   const roundFoliage = mergeAll([
-    new THREE.IcosahedronGeometry(2.3, 1).translate(0, 4.6, 0),
-    new THREE.IcosahedronGeometry(1.6, 1).translate(0.9, 6.1, 0.4)
+    roundBlob(2.4, 0, 4.7, 0), roundBlob(1.7, 1.2, 5.7, 0.5),
+    roundBlob(1.5, -1.3, 5.4, -0.4), roundBlob(1.2, 0.1, 6.4, -0.6)
   ]);
 
   const pineColors = [0x1f4d33, 0x2a5e3a, 0x30683e, 0x1c4a3c];
-  const roundColors = [0x4f8f3a, 0x5d9b43, 0x6fa84a, 0x3f7f3a];
+  const roundColors = [0x2f6426, 0x3a752c, 0x478233, 0x2a5c24, 0x548c38];
   const pines = [];
   const rounds = [];
   const trees = [];

@@ -3,7 +3,9 @@
 import { Vehicle, CAR } from '../src/physics.js';
 import { buildCar } from '../src/car.js';
 import { DEFENDER_SPEC } from '../src/defender.js';
-import { getSpawnPose, getRoutes, getSamples, groundHeight, drivingHeight, nearestRoad, getResetPose } from '../src/roads.js';
+import { getSpawnPose, getRoutes, getSamples, groundHeight, drivingHeight, nearestRoad, getResetPose, buildRibbon } from '../src/roads.js';
+import { TIME_OF_DAY } from '../src/world.js';
+import { TIME_OF_DAY_KEYS } from '../src/settings.js';
 import CAMPUS_MAP from '../data/gla-campus.js';
 import { GLA_CAMPUS_ORIGIN } from '../src/config.js';
 import { addBoxCollider, nearbyColliders } from '../src/scenery.js';
@@ -272,6 +274,22 @@ check('campus frame is metric with the Main Gate as origin',
   check('car passes beside the building without an invisible wall', passer.z > 905,
     `reached z=${passer.z.toFixed(1)}`);
 }
+
+// Redesign: road ribbons carry world-scale UVs for asphalt texturing
+{
+  const geo = buildRibbon(5.5, -5.5, 0.3);
+  const uv = geo.getAttribute('uv');
+  const pos = geo.getAttribute('position');
+  check('road ribbon emits UVs matching vertex count',
+    !!uv && uv.count === pos.count, uv ? `${uv.count} uvs` : 'no uv attribute');
+  let maxV = 0;
+  for (let i = 0; i < uv.count; i++) maxV = Math.max(maxV, uv.getY(i));
+  check('road UV v spans arc length (asphalt tiles along road)', maxV > 50, `maxV=${maxV.toFixed(0)}`);
+}
+check('day/sunset/night presets exist with sky, fog and sun',
+  TIME_OF_DAY_KEYS.every((k) => TIME_OF_DAY[k] && TIME_OF_DAY[k].skyTop !== undefined &&
+    TIME_OF_DAY[k].fog !== undefined && TIME_OF_DAY[k].sunDir.length === 3),
+  TIME_OF_DAY_KEYS.join(','));
 
 console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

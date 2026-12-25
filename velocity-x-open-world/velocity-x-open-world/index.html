@@ -115,7 +115,13 @@
           <button data-action="quality" data-quality="medium">MEDIUM</button>
           <button data-action="quality" data-quality="high">HIGH</button>
         </div>
-        <p class="note">Low removes shadows and renders at lower resolution. High is best on a dedicated GPU.</p>
+        <p class="note">Low removes shadows and renders at lower resolution. High adds bloom and is best on a dedicated GPU.</p>
+        <p class="label">TIME OF DAY</p>
+        <div class="segmented">
+          <button data-action="tod" data-tod="day">DAY</button>
+          <button data-action="tod" data-tod="sunset">SUNSET</button>
+          <button data-action="tod" data-tod="night">NIGHT</button>
+        </div>
         <p class="label">CAR TUNING</p>
         <label class="tune-row"><span>ACCELERATION</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="acceleration"><b data-tuning-value="acceleration">1.00×</b></label>
         <label class="tune-row"><span>TOP SPEED</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="topSpeed"><b data-tuning-value="topSpeed">1.00×</b></label>

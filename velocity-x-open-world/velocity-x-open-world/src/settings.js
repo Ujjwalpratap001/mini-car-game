@@ -6,7 +6,8 @@ export const QUALITY = {
 };
 
 const KEY = 'velocityx-settings';
-const DEFAULTS = { quality: 'medium', minimap: true, car: 4 };
+const DEFAULTS = { quality: 'medium', minimap: true, car: 4, tod: 'sunset' };
+export const TIME_OF_DAY_KEYS = ['day', 'sunset', 'night'];
 export const TUNING_KEYS = ['acceleration', 'topSpeed', 'steering', 'drift', 'suspension', 'brake', 'nitro'];
 export const DEFAULT_TUNING_SETTINGS = Object.fromEntries(TUNING_KEYS.map((k) => [k, 1]));
 const CAR_ROSTER_VERSION = 1;
@@ -32,6 +33,7 @@ export function loadSettings() {
       ? saved.car
       : DEFAULTS.car,
     carRosterVersion: CAR_ROSTER_VERSION,
+    tod: TIME_OF_DAY_KEYS.includes(saved.tod) ? saved.tod : DEFAULTS.tod,
     tuning: Object.fromEntries(TUNING_KEYS.map((k) => {
       const v = Number(saved.tuning?.[k]);
       return [k, Number.isFinite(v) ? Math.min(1.6, Math.max(0.5, v)) : 1];

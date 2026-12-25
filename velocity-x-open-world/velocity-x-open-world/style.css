@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
   --bg: #080d18;
@@ -9,8 +8,8 @@
   --red: #ff454f;
   --panel: rgba(8, 14, 27, 0.78);
   --border: rgba(255, 255, 255, 0.13);
-  --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
-  --text: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --display: 'Barlow Condensed', 'Arial Narrow', 'Helvetica Neue Condensed', sans-serif;
+  --text: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -511,3 +510,79 @@ kbd {
 #touch button.nitro-btn { background: rgba(30, 144, 255, 0.45); font-size: 12px; letter-spacing: 1px; }
 #touch button.nitro-btn.active { background: rgba(255, 154, 61, 0.65); border-color: #ffd166; }
 #touch button.cam-btn { font-size: 12px; letter-spacing: 1px; }
+
+/* ---------- Redesign: premium HUD / menus (gold accent, circular map) ---------- */
+:root {
+  --gold: #f2c230;
+  --panel: rgba(7, 12, 22, 0.82);
+  --border: rgba(255, 255, 255, 0.16);
+}
+.logo span, h1 span, h2 span, .brand span { color: var(--gold); }
+.screen {
+  background: linear-gradient(100deg, rgba(5, 9, 18, 0.88) 0%, rgba(5, 9, 18, 0.55) 46%, rgba(5, 9, 18, 0.12) 78%);
+  justify-content: flex-start;
+  padding-left: clamp(18px, 6vw, 84px);
+  backdrop-filter: none;
+}
+#loader { justify-content: center; padding-left: 20px; background: var(--bg); }
+.card {
+  background: linear-gradient(160deg, rgba(13, 20, 36, 0.92), rgba(7, 12, 22, 0.86));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 4px solid var(--gold);
+  border-radius: 18px;
+  box-shadow: 0 34px 90px rgba(0, 0, 0, 0.6);
+}
+.card h1 { font-style: italic; text-transform: uppercase; }
+.eyebrow { color: var(--gold); }
+.primary-btn {
+  background: linear-gradient(92deg, #f2c230, #ff9a3d) !important;
+  color: #191104 !important;
+  font-style: italic;
+  letter-spacing: 1.6px;
+  box-shadow: 0 10px 28px rgba(242, 194, 48, 0.32);
+}
+.segmented button.active { background: var(--gold); color: #191104; border-color: var(--gold); }
+.topbar { background: linear-gradient(to bottom, rgba(5, 9, 18, 0.72), transparent); border-bottom: 0; }
+.brand { font-style: italic; letter-spacing: 1px; }
+.route { color: #ffe9a8; }
+.stats { border-radius: 12px; border-top: 2px solid rgba(242, 194, 48, 0.65); }
+.minimap-wrap {
+  width: 208px; height: 208px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  outline: 2px solid rgba(7, 12, 22, 0.8);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+.minimap-heading {
+  top: auto; bottom: 12px; min-height: 0;
+  align-items: center; text-align: center;
+  background: radial-gradient(ellipse at center, rgba(7, 12, 22, 0.88), transparent 78%);
+  padding: 8px 26px 4px;
+}
+.speedo {
+  min-width: 252px;
+  border-radius: 18px;
+  border-top: 3px solid var(--gold);
+  background: linear-gradient(165deg, rgba(10, 16, 30, 0.88), rgba(7, 12, 22, 0.78));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+}
+.speed { font-size: 86px; font-style: italic; text-shadow: 0 4px 18px rgba(0, 0, 0, 0.45); }
+.speedo .gear {
+  color: #191104; background: var(--gold);
+  width: 38px; height: 38px; border-radius: 10px;
+  display: grid; place-items: center; font-size: 24px;
+}
+.rpm-bar { height: 8px; }
+.rpm-bar > div { background: linear-gradient(90deg, #54a8ff, #6fffe9, #f2c230); }
+.nitro-bar { height: 10px; border: 1px solid rgba(255, 255, 255, 0.18); }
+.drift-score.live { color: var(--gold); transform: scale(1.06); }
+.drift-score { transition: transform 0.12s ease; }
+#touch button { border-radius: 50%; background: rgba(7, 12, 22, 0.62); }
+#touch button.gas { background: rgba(242, 194, 48, 0.5); border-color: var(--gold); color: #191104; }
+#touch button.active { background: rgba(242, 194, 48, 0.72); border-color: var(--gold); color: #191104; }
+@media (max-width: 760px) {
+  .screen { justify-content: center; padding-left: 16px; }
+  .minimap-wrap { width: 132px; height: 132px; }
+  .speedo { min-width: 168px; }
+  .speed { font-size: 54px; }
+}

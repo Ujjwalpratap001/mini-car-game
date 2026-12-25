@@ -24,8 +24,30 @@ function buildMapBackground() {
   const g = c.getContext('2d');
   const toPx = (x, z) => [(x + HALF_WORLD) * PX_PER_M, (z + HALF_WORLD) * PX_PER_M];
 
-  g.fillStyle = '#3f6e3b';
+  g.fillStyle = '#2e5630';
   g.fillRect(0, 0, MAP_PX, MAP_PX);
+  // Campus lawn + grounds so GLA reads as a place, not just road lines
+  g.fillStyle = '#3d6e3a';
+  {
+    const [gx, gy] = toPx(GLA_CAMPUS_ORIGIN.x - 190, GLA_CAMPUS_ORIGIN.z - 430);
+    g.fillRect(gx, gy, 1090 * PX_PER_M, 940 * PX_PER_M);
+  }
+  for (const area of CAMPUS_MAP.green_areas || []) {
+    if (!area.center) continue;
+    const [px, py] = toPx(GLA_CAMPUS_ORIGIN.x + area.center[0], GLA_CAMPUS_ORIGIN.z + area.center[1]);
+    g.fillStyle = area.kind === 'court' ? '#8a6a4a' : '#57904a';
+    g.beginPath();
+    g.ellipse(px, py, (area.radius?.[0] || 30) * PX_PER_M, (area.radius?.[1] || 20) * PX_PER_M, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  // City blocks
+  g.fillStyle = '#5a6572';
+  for (let gx = 0; gx < 5; gx++) {
+    for (let gz = 0; gz < 3; gz++) {
+      const [px, py] = toPx(-665 + gx * 52 - 16, 375 + gz * 42 - 14);
+      g.fillRect(px, py, 32 * PX_PER_M, 28 * PX_PER_M);
+    }
+  }
 
   g.fillStyle = 'rgba(96, 112, 92, 0.55)';
   for (const m of MOUNTAINS) {
@@ -56,10 +78,48 @@ function buildMapBackground() {
     }
     if (r.closed) g.closePath();
 
-    // Delhi Road gets a distinct highlight so the GLA approach is easy to spot.
+    // Dark casing under a pale centreline, like a real navigation map.
     const isDelhiRoad = r.name === 'DELHI ROAD';
-    g.strokeStyle = isDelhiRoad ? '#f4c95d' : '#d6dae0';
-    g.lineWidth = isDelhiRoad ? 12 : 6;
+    const isHighway = r.name.includes('HIGHWAY') || r.name.includes('BRIDGE');
+    g.strokeStyle = 'rgba(12,18,24,0.85)';
+    g.lineWidth = isDelhiRoad || isHighway ? 13 : 8;
+    g.stroke();
+    g.beginPath();
+    for (let k = 0; k < r.count; k++) {
+      const sm = samples[r.start + k];
+      const [px, py] = toPx(sm.x, sm.z);
+      if (k === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    if (r.closed) g.closePath();
+    g.strokeStyle = isDelhiRoad ? '#f4c95d' : isHighway ? '#ffb35c' : '#e8ecf0';
+    g.lineWidth = isDelhiRoad || isHighway ? 9 : 5;
+    g.stroke();
+  }
+  // Building footprints on top of roads
+  for (const b of CAMPUS_MAP.buildings || []) {
+    const [px, py] = toPx(GLA_CAMPUS_ORIGIN.x + b.center_px[0], GLA_CAMPUS_ORIGIN.z + b.center_px[1]);
+    g.save();
+    g.translate(px, py);
+    g.rotate(b.yaw || 0);
+    g.fillStyle = 'rgba(240,234,218,0.92)';
+    g.strokeStyle = 'rgba(90,80,60,0.8)';
+    g.lineWidth = 1;
+    const w = b.width_m * PX_PER_M;
+    const d = b.depth_m * PX_PER_M;
+    g.fillRect(-w / 2, -d / 2, w, d);
+    g.strokeRect(-w / 2, -d / 2, w, d);
+    g.restore();
+  }
+  // Main Gate marker
+  {
+    const [px, py] = toPx(GLA_CAMPUS_ORIGIN.x, GLA_CAMPUS_ORIGIN.z);
+    g.fillStyle = '#f2c230';
+    g.strokeStyle = '#191104';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(px, py, 7, 0, Math.PI * 2);
+    g.fill();
     g.stroke();
   }
   return c;

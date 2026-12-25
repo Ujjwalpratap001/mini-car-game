@@ -296,6 +296,7 @@ export function getRoutes() {
 // Ribbon mesh between two lateral offsets along every route
 export function buildRibbon(offA, offB, lift) {
   const pos = [];
+  const uv = [];
   const idx = [];
   let base = 0;
 
@@ -311,6 +312,10 @@ export function buildRibbon(offA, offB, lift) {
         s.x + nx * offA * widthScale, s.y + lift, s.z + nz * offA * widthScale,
         s.x + nx * offB * widthScale, s.y + lift, s.z + nz * offB * widthScale
       );
+      // World-scale UVs: u across the road in metres/8, v along arc length/8
+      // so an 8 m asphalt tile keeps its size on every road width.
+      uv.push(offA * widthScale / 8, (k * SAMPLE_SPACING) / 8,
+              offB * widthScale / 8, (k * SAMPLE_SPACING) / 8);
     }
     for (let k = 0; k < total - 1; k++) {
       const a = start + 2 * k;
@@ -322,6 +327,7 @@ export function buildRibbon(offA, offB, lift) {
   const vertexCount = pos.length / 3;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   const normals = new Float32Array(vertexCount * 3);
   for (let i = 0; i < vertexCount; i++) normals[i * 3 + 1] = 1;
   geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));

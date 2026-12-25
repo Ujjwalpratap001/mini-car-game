@@ -1,6 +1,9 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildWorld } from './world.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { buildWorld, TIME_OF_DAY } from './world.js';
 import { buildCar, buildDashboard, syncCar } from './car.js';
 import { Vehicle } from './physics.js';
 import { ChaseCamera } from './camera.js';
@@ -8,7 +11,7 @@ import { createInput } from './input.js';
 import { Hud } from './hud.js';
 import { DrivingEffects } from './effects.js';
 import { QUALITY, loadSettings, saveSettings } from './settings.js';
-import { CAR_COLORS, SUN_DIR } from './config.js';
+import { CAR_COLORS } from './config.js';
 import { getSpawnPose, getResetPose, groundHeight } from './roads.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,6 +27,31 @@ function supportsWebGL() {
 }
 
 const settings = loadSettings();
+
+// Debug / screenshot mode: ?shot=gate|academic|hostel|grounds|delhi|highway|bridge|city|cockpit|menu
+// Optional: &cam=0|1|2 &hud=0 &quality=low|medium|high &car=0..4 &tod=day|sunset|night
+const SHOT_PARAMS = new URLSearchParams(window.location.search);
+const SHOT_POSES = {
+  gate: { x: 852, z: 30, yaw: Math.PI / 2 },
+  academic: { x: 1002, z: 48, yaw: Math.PI - 0.12 },
+  hostel: { x: 1348, z: -34, yaw: Math.PI + 0.25 },
+  grounds: { x: 1462, z: 12, yaw: Math.PI / 2 },
+  delhi: { x: 590, z: 16, yaw: Math.PI / 2 },
+  highway: { x: -300, z: 414, yaw: Math.PI / 2 },
+  bridge: { x: 300, z: -332, yaw: Math.PI / 2 },
+  city: { x: -600, z: 328, yaw: Math.PI / 2 },
+  cockpit: { x: 868, z: 30, yaw: Math.PI / 2, cam: 2 },
+  menu: null
+};
+const SHOT = SHOT_PARAMS.get('shot');
+if (SHOT && SHOT_PARAMS.get('quality') && QUALITY[SHOT_PARAMS.get('quality')]) {
+  settings.quality = SHOT_PARAMS.get('quality');
+}
+if (SHOT && TIME_OF_DAY[SHOT_PARAMS.get('tod')]) settings.tod = SHOT_PARAMS.get('tod');
+if (SHOT && SHOT_PARAMS.get('car') !== null) {
+  const ci = Number(SHOT_PARAMS.get('car'));
+  if (Number.isInteger(ci) && ci >= 0 && ci < CAR_COLORS.length) settings.car = ci;
+}
 let mode = 'loading'; // loading | menu | playing | paused
 let settingsReturn = 'menu';
 let runTime = 0;
@@ -42,18 +70,20 @@ let chase;
 let input;
 let hud;
 let effects;
+let composer = null;
+let sunDirVec = new THREE.Vector3(...TIME_OF_DAY.sunset.sunDir).normalize();
 let lastInput = { throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false };
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 3000);
 scene.add(camera);
 
-const sun = new THREE.DirectionalLight(0xffdfae, 2.9); // warm late-afternoon sun
-const hemi = new THREE.HemisphereLight(0xd6ecff, 0x56643a, 1.5);
+const sun = new THREE.DirectionalLight(0xffc98a, 3.1);
+const hemi = new THREE.HemisphereLight(0xbdd4f2, 0x5a5c3e, 0.8);
 scene.add(hemi, sun, sun.target);
-sun.shadow.camera.left = -110;
-sun.shadow.camera.right = 110;
-sun.shadow.camera.top = 110;
-sun.shadow.camera.bottom = -110;
+sun.shadow.camera.left = -95;
+sun.shadow.camera.right = 95;
+sun.shadow.camera.top = 95;
+sun.shadow.camera.bottom = -95;
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 420;
 sun.shadow.bias = -0.0006;
@@ -63,7 +93,7 @@ function createRenderer() {
   const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   r.outputColorSpace = THREE.SRGBColorSpace;
   r.toneMapping = THREE.ACESFilmicToneMapping;
-  r.toneMappingExposure = 1.05;
+  r.toneMappingExposure = 1.14;
   r.shadowMap.enabled = true;
   r.shadowMap.type = THREE.PCFSoftShadowMap;
   $('game').prepend(r.domElement);
@@ -86,6 +116,24 @@ function applyQuality(name) {
     scene.fog.near = cfg.fogNear;
     scene.fog.far = cfg.fogFar;
   }
+  // Bloom only on High: EffectComposer replaces canvas MSAA, so Low/Medium
+  // (and phones) keep hardware AA and fake glow with emissive materials.
+  if (name === 'high' && !composer) {
+    try {
+      const target = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+        type: THREE.HalfFloatType, samples: 4
+      });
+      composer = new EffectComposer(renderer, target);
+      composer.addPass(new RenderPass(scene, camera));
+      const bloom = new UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.55, 0.86);
+      composer.addPass(bloom);
+      composer.addPass(new OutputPass());
+    } catch (e) {
+      composer = null;
+    }
+  }
+  if (composer) composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   onResize();
   document.querySelectorAll('[data-quality]').forEach((b) =>
     b.classList.toggle('active', b.dataset.quality === name)
@@ -96,6 +144,30 @@ function onResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (composer) composer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function applyTimeOfDay(name) {
+  const tod = world ? world.setTimeOfDay(name) : (TIME_OF_DAY[name] || TIME_OF_DAY.sunset);
+  sun.color.set(tod.sun);
+  sun.intensity = tod.sunIntensity;
+  hemi.color.set(tod.hemiSky);
+  hemi.groundColor.set(tod.hemiGround);
+  hemi.intensity = tod.hemiIntensity;
+  renderer.toneMappingExposure = tod.exposure;
+  scene.environmentIntensity = tod.envIntensity;
+  sunDirVec = new THREE.Vector3(...tod.sunDir).normalize();
+  document.querySelectorAll('[data-tod]').forEach((b) =>
+    b.classList.toggle('active', b.dataset.tod === name));
+  return tod;
+}
+
+function setTimeOfDay(name) {
+  if (!TIME_OF_DAY[name]) return;
+  settings.tod = name;
+  saveSettings(settings);
+  applyTimeOfDay(name);
+  toast(`TIME: ${TIME_OF_DAY[name].label}`);
 }
 
 // ---------------- Screens and UI ----------------
@@ -281,6 +353,7 @@ function bindUI() {
       case 'camera': if (mode === 'playing') toast(`VIEW: ${chase.cycle()}`); break;
       case 'reset': if (mode === 'playing') resetToRoad(); break;
       case 'quality': setQuality(el.dataset.quality); break;
+      case 'tod': setTimeOfDay(el.dataset.tod); break;
       case 'minimap': toggleMinimap(); break;
       case 'car': chooseCar(Number(el.dataset.car)); break;
     }
@@ -294,7 +367,7 @@ function bindUI() {
 // ---------------- Main loop ----------------
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min((now - last) / 1000, 0.05);
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.05));
   last = now;
   worldTime += dt;
 
@@ -334,9 +407,10 @@ function frame(now) {
 
   // Sun and its shadow box follow the car
   sun.target.position.set(vehicle.x, 0, vehicle.z);
-  sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 220);
+  sun.position.copy(sun.target.position).addScaledVector(sunDirVec, 220);
 
-  renderer.render(scene, camera);
+  if (composer && settings.quality === 'high') composer.render();
+  else renderer.render(scene, camera);
 }
 
 // ---------------- Boot ----------------
@@ -349,9 +423,37 @@ async function boot() {
   }
 
   renderer = createRenderer();
-  const pmremGenerator = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-  pmremGenerator.dispose();
+  // Environment reflections from a procedural sky (blue above, warm horizon,
+  // green-brown ground, bright sun) so paint/glass/water reflect the world,
+  // not a studio room.
+  {
+    const envScene = new THREE.Scene();
+    const grad = new THREE.Mesh(
+      new THREE.SphereGeometry(50, 32, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader: `varying vec3 vP;
+          void main(){
+            float h = normalize(vP).y;
+            vec3 col = mix(vec3(0.32,0.36,0.22), vec3(0.98,0.78,0.55), smoothstep(-0.4,0.05,h));
+            col = mix(col, vec3(0.35,0.55,0.85), smoothstep(0.05,0.7,h));
+            gl_FragColor = vec4(col, 1.0);
+          }`
+      })
+    );
+    envScene.add(grad);
+    const envSun = new THREE.Mesh(
+      new THREE.SphereGeometry(4, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfff0d0 })
+    );
+    envSun.material.color.multiplyScalar(6);
+    envSun.position.copy(sunDirVec).multiplyScalar(42);
+    envScene.add(envSun);
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmremGenerator.fromScene(envScene, 0.04).texture;
+    pmremGenerator.dispose();
+  }
   scene.environmentIntensity = 0.55;
 
   world = await buildWorld(scene, (p, msg) => {
@@ -374,6 +476,7 @@ async function boot() {
   hud.setMinimap(settings.minimap);
 
   applyQuality(settings.quality);
+  applyTimeOfDay(settings.tod || 'sunset');
   syncCarButtons();
   syncMinimapButton();
   syncTuningUI();
@@ -384,6 +487,18 @@ async function boot() {
   mode = 'menu';
   showScreen('menu');
   showPanel('main');
+  if (SHOT && SHOT !== 'menu' && SHOT_POSES[SHOT]) {
+    const pose = SHOT_POSES[SHOT];
+    startRun();
+    vehicle.reset(pose.x, pose.z, pose.yaw);
+    const camParam = SHOT_PARAMS.get('cam');
+    chase.mode = camParam !== null ? Math.min(2, Math.max(0, Number(camParam) || 0)) : (pose.cam ?? 0);
+    chase.snap = true;
+    if (SHOT_PARAMS.get('hud') === '0') {
+      $('hud').classList.add('hidden');
+    }
+  }
+  window.__vxReady = true;
   last = performance.now();
   requestAnimationFrame(frame);
 }

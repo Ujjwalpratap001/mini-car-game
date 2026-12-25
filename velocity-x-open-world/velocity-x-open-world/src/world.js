@@ -5,9 +5,32 @@ import { buildScenery } from './scenery.js';
 import { buildCampus } from './campus.js';
 import { buildExpansion } from './expansion.js';
 import { makeNoise } from './noise.js';
+import { asphaltMaps, concreteMaps, dirtMaps, terrainDetailMap } from './textures.js';
 
-const SKY_TOP = 0x2e6fc4;
-const SKY_HORIZON = 0xf2cf9e; // warm late-afternoon horizon
+// Time-of-day palettes. Sky, fog and lights are driven from these so the
+// horizon always matches the fog colour (no silhouette seam).
+export const TIME_OF_DAY = {
+  day: {
+    label: 'DAY', skyTop: 0x2f6fd0, skyMid: 0x7fb2e5, horizon: 0xdcebf2,
+    sun: 0xfff2dc, sunIntensity: 3.4, hemiSky: 0xcfe6ff, hemiGround: 0x5d6b45,
+    hemiIntensity: 0.95, exposure: 1.08, envIntensity: 0.6, fog: 0xdcebf2,
+    cloud: 0xffffff, sunDir: [-0.45, 0.85, -0.3]
+  },
+  sunset: {
+    label: 'SUNSET', skyTop: 0x3a5fa8, skyMid: 0x8fa8cf, horizon: 0xf6c98b,
+    sun: 0xffc98a, sunIntensity: 3.1, hemiSky: 0xbdd4f2, hemiGround: 0x5a5c3e,
+    hemiIntensity: 0.8, exposure: 1.14, envIntensity: 0.55, fog: 0xf0c795,
+    cloud: 0xffe9d2, sunDir: [-0.72, 0.42, -0.4]
+  },
+  night: {
+    label: 'NIGHT', skyTop: 0x060d24, skyMid: 0x12264a, horizon: 0x2c3e5e,
+    sun: 0x9db8e8, sunIntensity: 0.55, hemiSky: 0x33456e, hemiGround: 0x1c2418,
+    hemiIntensity: 0.5, exposure: 1.0, envIntensity: 0.3, fog: 0x1a2947,
+    cloud: 0x5a6c8c, sunDir: [0.4, 0.7, 0.35]
+  }
+};
+const SKY_TOP = TIME_OF_DAY.sunset.skyTop;
+const SKY_HORIZON = TIME_OF_DAY.sunset.horizon;
 const tint = makeNoise(77);
 const tick = () => new Promise((r) => setTimeout(r, 16));
 
@@ -24,11 +47,12 @@ function buildTerrain() {
 
   const nor = geo.attributes.normal;
   const colors = new Float32Array(pos.count * 3);
-  const sand = new THREE.Color(0xcfbf8a);
-  const mud = new THREE.Color(0x3d5b4a);
-  const grass = new THREE.Color(0x4f7d3a);
-  const grass2 = new THREE.Color(0x6e9a45);
-  const rock = new THREE.Color(0x77716a);
+  const sand = new THREE.Color(0xc9b483);
+  const mud = new THREE.Color(0x33503f);
+  const grass = new THREE.Color(0x47742f);
+  const grass2 = new THREE.Color(0x6d9c3e);
+  const dry = new THREE.Color(0x9aa054);
+  const rock = new THREE.Color(0x6e6a62);
   const snow = new THREE.Color(0xeef3f6);
   const c = new THREE.Color();
 
@@ -40,7 +64,12 @@ function buildTerrain() {
 
     if (h < -1.5) c.copy(mud);
     else if (h < 1.5) c.copy(sand);
-    else c.copy(grass).lerp(grass2, tint.value(x * 0.02, z * 0.02));
+    else {
+      c.copy(grass).lerp(grass2, tint.value(x * 0.02, z * 0.02));
+      // Dry Braj farmland patches in the flatter east/south surroundings
+      const patch = tint.value(x * 0.004 + 40, z * 0.004 - 25);
+      if (h < 26 && patch > 0.62) c.lerp(dry, Math.min(0.75, (patch - 0.62) * 2.2));
+    }
 
     const rockMix = Math.max(ny < 0.74 ? (0.74 - ny) * 4 : 0, h > 62 ? (h - 62) / 25 : 0);
     c.lerp(rock, Math.min(1, rockMix));
@@ -52,7 +81,9 @@ function buildTerrain() {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    vertexColors: true, map: terrainDetailMap(), roughness: 1
+  }));
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -62,24 +93,28 @@ function buildRoads(scene) {
   const group = new THREE.Group();
   const side = (m) => { m.side = THREE.DoubleSide; return m; };
 
+  const asphaltTex = asphaltMaps();
   const asphalt = new THREE.Mesh(
     buildRibbon(ROAD_HALF, -ROAD_HALF, 0.3),
-    side(new THREE.MeshStandardMaterial({ color: 0x30343c, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1 }))
+    side(new THREE.MeshStandardMaterial({
+      ...asphaltTex, roughness: 0.95, bumpScale: 0.12,
+      polygonOffset: true, polygonOffsetFactor: -1
+    }))
   );
   asphalt.receiveShadow = true;
   group.add(asphalt);
 
-  const gravelMat = side(new THREE.MeshStandardMaterial({ color: 0x8a8170, roughness: 1 }));
+  const gravelMat = side(new THREE.MeshStandardMaterial({ ...dirtMaps(), roughness: 1 }));
   group.add(new THREE.Mesh(buildRibbon(ROAD_HALF + 1.7, ROAD_HALF, 0.22), gravelMat));
   group.add(new THREE.Mesh(buildRibbon(-ROAD_HALF, -ROAD_HALF - 1.7, 0.22), gravelMat));
 
-  const curbMat = side(new THREE.MeshStandardMaterial({ color: 0xb9b2a2, roughness: 0.9 }));
+  const curbMat = side(new THREE.MeshStandardMaterial({ color: 0x8f887a, roughness: 0.92 }));
   group.add(new THREE.Mesh(buildRibbon(ROAD_HALF + 0.55, ROAD_HALF + 0.05, 0.34), curbMat));
   group.add(new THREE.Mesh(buildRibbon(-(ROAD_HALF + 0.05), -(ROAD_HALF + 0.55), 0.34), curbMat));
 
-  const lineMat = side(new THREE.MeshStandardMaterial({ color: 0xe9edf2, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
-  group.add(new THREE.Mesh(buildRibbon(ROAD_HALF - 0.45, ROAD_HALF - 0.25, 0.36), lineMat));
-  group.add(new THREE.Mesh(buildRibbon(-(ROAD_HALF - 0.25), -(ROAD_HALF - 0.45), 0.36), lineMat));
+  const lineMat = side(new THREE.MeshStandardMaterial({ color: 0xd8dce0, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2 }));
+  group.add(new THREE.Mesh(buildRibbon(ROAD_HALF - 0.32, ROAD_HALF - 0.18, 0.345), lineMat));
+  group.add(new THREE.Mesh(buildRibbon(-(ROAD_HALF - 0.18), -(ROAD_HALF - 0.32), 0.345), lineMat));
 
   // Dashed centre line
   const samples = getSamples();
@@ -93,13 +128,13 @@ function buildRoads(scene) {
     }
   }
   const dashes = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.22, 0.03, 3.2),
-    new THREE.MeshStandardMaterial({ color: 0xdfe3e8, roughness: 0.6 }),
+    new THREE.BoxGeometry(0.16, 0.025, 2.6),
+    new THREE.MeshStandardMaterial({ color: 0xd4d8dc, roughness: 0.75 }),
     dashPositions.length
   );
   const dummy = new THREE.Object3D();
   dashPositions.forEach((s, i) => {
-    dummy.position.set(s.x, s.y + 0.34, s.z);
+    dummy.position.set(s.x, s.y + 0.335, s.z);
     dummy.rotation.set(0, Math.atan2(s.tx, s.tz), 0);
     dummy.updateMatrix();
     dashes.setMatrixAt(i, dummy.matrix);
@@ -130,8 +165,8 @@ function buildWater(scene) {
   geo.rotateX(-Math.PI / 2);
   const base = Float32Array.from(geo.attributes.position.array);
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x2fb7c9,
-    roughness: 0.08,
+    color: 0x1d7d96,
+    roughness: 0.12,
     metalness: 0.05,
     transparent: true,
     opacity: 0.88,
@@ -171,8 +206,10 @@ function buildSky(scene) {
     fog: false,
     uniforms: {
       top: { value: new THREE.Color(SKY_TOP) },
+      mid: { value: new THREE.Color(TIME_OF_DAY.sunset.skyMid) },
       horizon: { value: new THREE.Color(SKY_HORIZON) },
-      sunDir: { value: SUN_DIR.clone() }
+      sunDir: { value: SUN_DIR.clone() },
+      sunColor: { value: new THREE.Color(0xffe3b0) }
     },
     vertexShader: `
       varying vec3 vDir;
@@ -183,14 +220,20 @@ function buildSky(scene) {
     `,
     fragmentShader: `
       uniform vec3 top;
+      uniform vec3 mid;
       uniform vec3 horizon;
       uniform vec3 sunDir;
+      uniform vec3 sunColor;
       varying vec3 vDir;
       void main() {
-        float h = clamp(vDir.y, 0.0, 1.0);
-        vec3 col = mix(horizon, top, pow(h, 0.55));
-        float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
-        col += vec3(1.0, 0.9, 0.7) * pow(s, 64.0) * 0.6;
+        vec3 dir = normalize(vDir);
+        float h = clamp(dir.y, -0.08, 1.0);
+        vec3 col = mix(horizon, mid, smoothstep(0.0, 0.22, h));
+        col = mix(col, top, smoothstep(0.18, 0.75, h));
+        float s = max(dot(dir, normalize(sunDir)), 0.0);
+        col += sunColor * pow(s, 24.0) * 0.38;          // warm glow around sun
+        col += sunColor * pow(s, 350.0) * 1.6;          // sun disc (bloom source)
+        col += horizon * pow(1.0 - abs(dir.y), 9.0) * 0.35; // horizon haze band
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }
@@ -207,7 +250,8 @@ function buildClouds(scene) {
   const BLOBS = 6;
   const geo = new THREE.IcosahedronGeometry(1, 1);
   const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff, roughness: 1, emissive: 0xffffff, emissiveIntensity: 0.12
+    color: 0xfff4e4, roughness: 1, emissive: 0xffe8cc, emissiveIntensity: 0.22,
+    flatShading: true, fog: false, transparent: true, opacity: 0.92
   });
   const mesh = new THREE.InstancedMesh(geo, mat, CLOUDS * BLOBS);
   mesh.frustumCulled = false;
@@ -221,14 +265,14 @@ function buildClouds(scene) {
         dx: (b - 2.5) * 14 + (Math.sin(i * 3 + b) * 6),
         dy: Math.sin(b * 1.7 + i) * 4,
         dz: Math.cos(b * 2.3 + i) * 10,
-        sx: 22 + Math.sin(i + b * 5) * 8,
-        sy: 9 + Math.cos(i * 2 + b) * 3,
-        sz: 16 + Math.sin(b * 3 + i) * 5
+        sx: 34 + Math.sin(i + b * 5) * 10,
+        sy: 10 + Math.cos(i * 2 + b) * 2.6,
+        sz: 24 + Math.sin(b * 3 + i) * 7
       });
     }
     clouds.push({
       x: -2000 + ((i * 977) % 4000),
-      y: 190 + ((i * 37) % 80),
+      y: 150 + ((i * 37) % 90),
       z: -1800 + ((i * 1313) % 3600),
       wind: 6 + (i % 5) * 1.5,
       blobs
@@ -241,6 +285,7 @@ function buildClouds(scene) {
   const s = new THREE.Vector3();
 
   return {
+    material: mat,
     update(dt) {
       let n = 0;
       for (const c of clouds) {
@@ -294,6 +339,19 @@ export async function buildWorld(scene, onProgress) {
   await tick();
 
   return {
+    setTimeOfDay(name) {
+      const tod = TIME_OF_DAY[name] || TIME_OF_DAY.sunset;
+      const u = sky.material.uniforms;
+      u.top.value.set(tod.skyTop);
+      u.mid.value.set(tod.skyMid);
+      u.horizon.value.set(tod.horizon);
+      u.sunColor.value.set(tod.sun);
+      u.sunDir.value.set(...tod.sunDir).normalize();
+      scene.fog.color.set(tod.fog);
+      clouds.material.color.set(tod.cloud);
+      clouds.material.emissive.set(tod.cloud);
+      return tod;
+    },
     update(t, dt, camPos) {
       water.update(t, dt);
       clouds.update(dt);

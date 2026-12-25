@@ -13,17 +13,18 @@ export function buildCar(colorHex, vehicleType = 'sports') {
   tilt.add(shell);
 
   const paint = new THREE.MeshPhysicalMaterial({
-    color: colorHex, metalness: 0.5, roughness: 0.3,
-    clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.2
+    color: colorHex, metalness: 0.18, roughness: 0.32,
+    clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.5
   });
   const dark = new THREE.MeshStandardMaterial({ color: 0x14161b, roughness: 0.7 });
   const glass = new THREE.MeshPhysicalMaterial({
-    color: 0x0d1822, metalness: 0.2, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02
+    color: 0x101e2c, metalness: 0.1, roughness: 0.06, clearcoat: 1,
+    clearcoatRoughness: 0.02, envMapIntensity: 1.7
   });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xd8e0ea, metalness: 1, roughness: 0.18 });
   const white = new THREE.MeshStandardMaterial({ color: 0xf5f7fa, roughness: 0.4 });
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xcfeaff, emissiveIntensity: 1.8 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0xff2b3d, emissive: 0xff0022, emissiveIntensity: 1.4 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xcfeaff, emissiveIntensity: 2.6 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0xff2b3d, emissive: 0xff0022, emissiveIntensity: 2.0 });
 
   function extrudeSide(shape, width, bevel) {
     const geo = new THREE.ExtrudeGeometry(shape, {
@@ -102,11 +103,26 @@ export function buildCar(colorHex, vehicleType = 'sports') {
     const spin = new THREE.Group();
     pivot.add(spin);
     const tire = new THREE.Mesh(tireGeo, tireMat);
-    const rim = new THREE.Mesh(rimGeo, chrome);
-    const hub = new THREE.Mesh(hubGeo, hubMat);
+    const rim = new THREE.Mesh(rimGeo, hubMat);
+    const hub = new THREE.Mesh(hubGeo, chrome);
     for (const m of [tire, rim, hub]) {
       m.castShadow = true;
       spin.add(m);
+    }
+    // Five spokes + brake disc on the outer face
+    const outer = x < 0 ? -0.16 : 0.16;
+    const disc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.19, 0.19, 0.03, 20).rotateZ(Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x9aa2ac, metalness: 0.85, roughness: 0.35 }));
+    disc.position.x = outer * 0.7;
+    spin.add(disc);
+    for (let sp = 0; sp < 5; sp++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.09), chrome);
+      const a = (sp / 5) * Math.PI * 2;
+      spoke.position.set(outer, Math.cos(a) * 0.11, Math.sin(a) * 0.11);
+      spoke.rotation.x = -a;
+      spoke.castShadow = true;
+      spin.add(spoke);
     }
     tilt.add(pivot);
     wheels.push({ pivot, spin, front, radius: 0.37 });
