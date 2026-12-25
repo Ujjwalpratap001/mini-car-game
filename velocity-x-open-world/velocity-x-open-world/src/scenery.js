@@ -18,8 +18,30 @@ export function addCollider(x, z, r) {
   colliderGrid.get(key).push({ x, z, r });
 }
 
+// Oriented-box collider for buildings: half extents along the building's local
+// x/z axes, rotated by yaw. Registered in every grid cell the box can reach so
+// nearbyColliders() finds it from any side. This replaces the old huge
+// circular building colliders that blocked roads near buildings.
+export function addBoxCollider(x, z, halfW, halfD, yaw = 0) {
+  const reach = Math.hypot(halfW, halfD);
+  const collider = { x, z, r: reach, box: true, halfW, halfD, yaw };
+  const x0 = Math.floor((x - reach) / COLLIDER_CELL);
+  const x1 = Math.floor((x + reach) / COLLIDER_CELL);
+  const z0 = Math.floor((z - reach) / COLLIDER_CELL);
+  const z1 = Math.floor((z + reach) / COLLIDER_CELL);
+  for (let cx = x0; cx <= x1; cx++) {
+    for (let cz = z0; cz <= z1; cz++) {
+      const key = colliderKey(cx, cz);
+      if (!colliderGrid.has(key)) colliderGrid.set(key, []);
+      colliderGrid.get(key).push(collider);
+    }
+  }
+  return collider;
+}
+
 export function nearbyColliders(x, z, radius) {
   const out = [];
+  const seen = new Set();
   const x0 = Math.floor((x - radius) / COLLIDER_CELL);
   const x1 = Math.floor((x + radius) / COLLIDER_CELL);
   const z0 = Math.floor((z - radius) / COLLIDER_CELL);
@@ -27,7 +49,7 @@ export function nearbyColliders(x, z, radius) {
   for (let cx = x0; cx <= x1; cx++) {
     for (let cz = z0; cz <= z1; cz++) {
       const list = colliderGrid.get(colliderKey(cx, cz));
-      if (list) out.push(...list);
+      if (list) for (const c of list) if (!seen.has(c)) { seen.add(c); out.push(c); }
     }
   }
   return out;

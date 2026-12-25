@@ -5,12 +5,14 @@ export const WORLD_SIZE = 4000;          // metres, square map with the GLA camp
 export const HALF_WORLD = WORLD_SIZE / 2;
 
 // The campus pin is the map origin. GLA is placed east of the original open-world area.
-export const GLA_CAMPUS_ORIGIN = Object.freeze({ x: 1400, z: 0 });
+// World position of the GLA Main Gate. Campus data is in local metres east/south of the gate,
+// so the campus extends east from here (north = -z). See data/gla-campus.json for sources.
+export const GLA_CAMPUS_ORIGIN = Object.freeze({ x: 920, z: 30 });
 export const GLA_CAMPUS_BOUNDS = Object.freeze({
-  minX: GLA_CAMPUS_ORIGIN.x - 565,
-  maxX: GLA_CAMPUS_ORIGIN.x + 500,
-  minZ: GLA_CAMPUS_ORIGIN.z - 220,
-  maxZ: GLA_CAMPUS_ORIGIN.z + 350
+  minX: GLA_CAMPUS_ORIGIN.x - 190,
+  maxX: GLA_CAMPUS_ORIGIN.x + 980,
+  minZ: GLA_CAMPUS_ORIGIN.z - 430,
+  maxZ: GLA_CAMPUS_ORIGIN.z + 480
 });
 
 // ---------- Roads ----------

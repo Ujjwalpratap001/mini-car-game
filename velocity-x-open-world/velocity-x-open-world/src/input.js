@@ -3,7 +3,7 @@ const BLOCKED = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 
 export function createInput() {
   const keys = new Set();
-  const touch = { left: false, right: false, gas: false, brake: false, hb: false };
+  const touch = { left: false, right: false, gas: false, brake: false, hb: false, nitro: false };
   let camReq = 0;
   let resetReq = false;
   let pauseReq = false;
@@ -19,7 +19,7 @@ export function createInput() {
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => clear());
 
-  // Touch buttons: data-touch="left|right|gas|brake|hb"
+  // Touch buttons: data-touch="left|right|gas|brake|hb|nitro"
   document.querySelectorAll('[data-touch]').forEach((el) => {
     const name = el.dataset.touch;
     const down = (e) => {
@@ -60,7 +60,8 @@ export function createInput() {
         steer:
           (isDown('KeyD', 'ArrowRight') || touch.right ? 1 : 0) -
           (isDown('KeyA', 'ArrowLeft') || touch.left ? 1 : 0),
-        handbrake: isDown('Space') || touch.hb
+        handbrake: isDown('Space') || touch.hb,
+        nitro: isDown('ShiftLeft', 'ShiftRight') || touch.nitro
       };
     },
     // Number of camera presses since the last frame (so fast double-taps both count)

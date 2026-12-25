@@ -26,7 +26,7 @@ const CAMPUS_ROUTE_DEFS = CAMPUS_MAP.roads.map((road) => ({
   name: road.name.toUpperCase(),
   pts: road.points.map(mapPointToWorld),
   halfWidth: road.halfWidth,
-  centerLine: false
+  centerLine: road.centerLine === true
 }));
 
 const ROUTE_DEFS = [
@@ -56,9 +56,29 @@ const ROUTE_DEFS = [
     name: 'DELHI ROAD',
     pts: [
       [-760, -20], [-600, -25], [-420, -25], [-220, -10], [0, 0],
-      [220, 8], [420, 10], [600, 18], [720, 28], [800, 45], [850, 65], GLA_HIGHWAY_START
+      [220, 8], [420, 10], [600, 18], [720, 26], [810, 30], [870, 30], GLA_HIGHWAY_START
     ],
     halfWidth: 9,
+    centerLine: true
+  },
+  {
+    name: 'COASTAL HIGHWAY',
+    pts: [[-760, 180], [-640, 300], [-460, 380], [-260, 420], [-60, 430], [140, 400],
+      [320, 330], [470, 230], [560, 120], [600, 18]],
+    halfWidth: 8,
+    centerLine: true
+  },
+  {
+    name: 'CITY LOOP',
+    pts: [[-700, 330], [-560, 330], [-420, 330], [-420, 470], [-560, 500], [-700, 470]],
+    closed: true,
+    halfWidth: 6,
+    centerLine: true
+  },
+  {
+    name: 'CITY LINK',
+    pts: [[-640, 260], [-620, 330], [-560, 400], [-520, 470]],
+    halfWidth: 6,
     centerLine: true
   },
   ...CAMPUS_ROUTE_DEFS
@@ -312,7 +332,8 @@ export function buildRibbon(offA, offB, lift) {
 // Start on Delhi Road, facing the GLA University campus.
 export function getSpawnPose() {
   const r = routes.find((route) => route.name === 'DELHI ROAD') || routes[0];
-  const index = Math.min(20, r.count - 1);
+  // Spawn on Delhi Road a short drive west of the GLA Main Gate, facing east.
+  const index = Math.max(0, Math.min(r.count - 1, Math.floor(r.count * 0.84)));
   const s = samples[r.start + index];
   return { x: s.x, z: s.z, yaw: Math.atan2(s.tx, s.tz) };
 }

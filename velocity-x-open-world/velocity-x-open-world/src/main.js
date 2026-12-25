@@ -6,6 +6,7 @@ import { Vehicle } from './physics.js';
 import { ChaseCamera } from './camera.js';
 import { createInput } from './input.js';
 import { Hud } from './hud.js';
+import { DrivingEffects } from './effects.js';
 import { QUALITY, loadSettings, saveSettings } from './settings.js';
 import { CAR_COLORS, SUN_DIR } from './config.js';
 import { getSpawnPose, getResetPose, groundHeight } from './roads.js';
@@ -40,11 +41,13 @@ let vehicle;
 let chase;
 let input;
 let hud;
+let effects;
+let lastInput = { throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false };
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 3000);
 scene.add(camera);
 
-const sun = new THREE.DirectionalLight(0xfff0d4, 2.9);
+const sun = new THREE.DirectionalLight(0xffdfae, 2.9); // warm late-afternoon sun
 const hemi = new THREE.HemisphereLight(0xd6ecff, 0x56643a, 1.5);
 scene.add(hemi, sun, sun.target);
 sun.shadow.camera.left = -110;
@@ -122,6 +125,29 @@ function syncCarButtons() {
   document.querySelectorAll('[data-car]').forEach((b) =>
     b.classList.toggle('active', Number(b.dataset.car) === settings.car)
   );
+}
+
+function syncTuningUI() {
+  document.querySelectorAll('[data-tuning]').forEach((el) => {
+    const value = settings.tuning?.[el.dataset.tuning] ?? 1;
+    el.value = String(value);
+    const label = document.querySelector(`[data-tuning-value="${el.dataset.tuning}"]`);
+    if (label) label.textContent = `${value.toFixed(2)}×`;
+  });
+}
+
+function bindTuning() {
+  document.querySelectorAll('[data-tuning]').forEach((el) => {
+    el.addEventListener('input', () => {
+      const value = Number(el.value);
+      if (!Number.isFinite(value)) return;
+      settings.tuning = { ...(settings.tuning || {}), [el.dataset.tuning]: value };
+      saveSettings(settings);
+      if (vehicle) vehicle.setTuning(settings.tuning);
+      const label = document.querySelector(`[data-tuning-value="${el.dataset.tuning}"]`);
+      if (label) label.textContent = `${value.toFixed(2)}×`;
+    });
+  });
 }
 
 function syncMinimapButton() {
@@ -284,17 +310,25 @@ function frame(now) {
       toast(`VIEW: ${name}`);
     }
 
-    vehicle.update(input.read(), dt);
+    lastInput = input.read();
+    vehicle.update(lastInput, dt);
     runTime += dt;
     runDist += vehicle.speed * dt;
     topSpeed = Math.max(topSpeed, vehicle.speed * 3.6);
-    hud.update(vehicle, { time: runTime, dist: runDist, top: topSpeed });
+    hud.update(vehicle, { time: runTime, dist: runDist, top: topSpeed, camera: chase.current.name });
+    const speedLines = $('speedLines');
+    if (speedLines) {
+      const intensity = Math.max(0, Math.min(0.85,
+        (vehicle.speed - 42) / 55 + (vehicle.nitroActive ? 0.35 : 0)));
+      speedLines.style.opacity = String(intensity);
+    }
   }
 
   world.update(worldTime, dt, camera.position);
+  if (effects && mode === 'playing') effects.update(vehicle, dt, car.exhausts);
 
   const cockpit = chase.current.cockpit === true;
-  syncCar(car, vehicle, dt, cockpit);
+  syncCar(car, vehicle, dt, cockpit, lastInput);
   dash.visible = cockpit;
   chase.update(vehicle, dt, groundHeight);
 
@@ -331,7 +365,8 @@ async function boot() {
   dash.visible = false;
   camera.add(dash);
 
-  vehicle = new Vehicle();
+  vehicle = new Vehicle(settings.tuning);
+  effects = new DrivingEffects(scene);
   chase = new ChaseCamera(camera);
   respawn();
   input = createInput();
@@ -341,6 +376,8 @@ async function boot() {
   applyQuality(settings.quality);
   syncCarButtons();
   syncMinimapButton();
+  syncTuningUI();
+  bindTuning();
   bindUI();
 
   loader.classList.add('hidden');

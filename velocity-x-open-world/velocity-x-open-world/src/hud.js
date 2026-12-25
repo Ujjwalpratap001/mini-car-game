@@ -81,6 +81,10 @@ export class Hud {
     this.distEl = $('statDist');
     this.topEl = $('statTop');
     this.routeEl = $('routeName');
+    this.nitroFill = $('nitroFill');
+    this.nitroWrap = $('nitroWrap');
+    this.driftEl = $('driftScore');
+    this.cameraEl = $('cameraMode');
     this.mapRoadEl = $('mapRoadName');
     this.mapTargetEl = $('mapTargetDistance');
     this.canvas = $('minimap');
@@ -101,6 +105,19 @@ export class Hud {
     const pct = Math.min(100, Math.max(0, ((v.rpm - 900) / 6100) * 100));
     this.rpmFill.style.width = `${pct}%`;
     this.rpmFill.classList.toggle('redline', v.rpm > 6700);
+
+    if (this.nitroFill) {
+      this.nitroFill.style.width = `${Math.round((v.nitro ?? 0) * 100)}%`;
+      this.nitroWrap.classList.toggle('active', !!v.nitroActive);
+    }
+    if (this.driftEl) {
+      const chain = Math.round(v.driftChain || 0);
+      this.driftEl.textContent = v.drifting
+        ? `DRIFT +${chain}  ×${(1 + (v.driftCombo || 0)).toFixed(1)}`
+        : `DRIFT ${Math.round(v.driftScore || 0)}`;
+      this.driftEl.classList.toggle('live', !!v.drifting);
+    }
+    if (this.cameraEl && stats.camera) this.cameraEl.textContent = stats.camera;
 
     this.timeEl.textContent = formatTime(stats.time);
     this.distEl.textContent = `${(stats.dist / 1000).toFixed(2)} km`;
@@ -189,6 +206,23 @@ export class Hud {
 
     g.clearRect(0, 0, W, H);
     g.drawImage(this.bg, sx, sy, src, src, 0, 0, W, H);
+
+    // Campus landmark labels when the minimap window is over GLA.
+    g.font = '700 9px Inter, Arial, sans-serif';
+    g.textAlign = 'center';
+    for (const label of CAMPUS_MAP.labels || []) {
+      const lx = GLA_CAMPUS_ORIGIN.x + label.point[0];
+      const lz = GLA_CAMPUS_ORIGIN.z + label.point[1];
+      if (Math.abs(lx - v.x) > VIEW_M / 2 || Math.abs(lz - v.z) > VIEW_M / 2) continue;
+      const mx = ((lx + HALF_WORLD) * PX_PER_M - sx) / src * W;
+      const my = ((lz + HALF_WORLD) * PX_PER_M - sy) / src * H;
+      g.fillStyle = '#ffd166';
+      g.beginPath();
+      g.arc(mx, my, 2.4, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = 'rgba(255,244,207,0.92)';
+      g.fillText(label.name.replace('Academic Block ', 'AB-'), mx, my - 5);
+    }
 
     // GLA destination arrow and the player's position share the same north-up map.
     this.drawTargetDirection(v, W, H);

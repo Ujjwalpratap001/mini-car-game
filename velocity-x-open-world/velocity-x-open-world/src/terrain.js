@@ -44,8 +44,8 @@ export function rawHeight(x, z) {
     h = h * (1 - f) - l.depth * f;
   }
   // Give the campus a broad, gently blended plateau.
-  const campusDx = (x - GLA_CAMPUS_ORIGIN.x) / 950;
-  const campusDz = (z - GLA_CAMPUS_ORIGIN.z) / 550;
+  const campusDx = (x - (GLA_CAMPUS_ORIGIN.x + 430)) / 680;
+  const campusDz = (z - GLA_CAMPUS_ORIGIN.z) / 520;
   const campusDistance = Math.hypot(campusDx, campusDz);
   const campusBlend = smoothstep(1.0, 1.32, campusDistance);
   h = 8 + (h - 8) * campusBlend;

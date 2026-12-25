@@ -40,7 +40,7 @@
         <section data-panel="main">
           <div class="eyebrow">OPEN WORLD · ROAD TRIP</div>
           <h1>VELOCITY<span>X</span></h1>
-          <p class="tagline">Start on Delhi Road. Follow the highway. Drive straight into GLA University.</p>
+          <p class="tagline">Start on Delhi Road, drive through the GLA University Main Gate, explore the campus, then hit the coastal highway, cable-stayed bridge and Velocity City.</p>
           <div class="menu-buttons">
             <button class="primary-btn" data-action="play">PLAY GAME <span>↗</span></button>
             <button class="secondary-btn" data-action="show-panel" data-panel-target="cars">CAR SELECTION</button>
@@ -71,6 +71,7 @@
             <tr><td><kbd>S</kbd> / <kbd>↓</kbd></td><td>Brake / Reverse</td></tr>
             <tr><td><kbd>A</kbd> / <kbd>←</kbd> &nbsp; <kbd>D</kbd> / <kbd>→</kbd></td><td>Steer</td></tr>
             <tr><td><kbd>Space</kbd></td><td>Handbrake / Drift</td></tr>
+            <tr><td><kbd>Shift</kbd></td><td>Nitro boost (refills while drifting)</td></tr>
             <tr><td><kbd>C</kbd></td><td>Change camera</td></tr>
             <tr><td><kbd>R</kbd></td><td>Reset car to the road</td></tr>
             <tr><td><kbd>Esc</kbd></td><td>Pause</td></tr>
@@ -107,7 +108,7 @@
     <div id="settings" class="screen hidden">
       <div class="card">
         <div class="eyebrow">OPTIONS</div>
-        <h2>GRAPH<span>ICS</span></h2>
+        <h2>SETT<span>INGS</span></h2>
         <p class="label">QUALITY</p>
         <div class="segmented">
           <button data-action="quality" data-quality="low">LOW</button>
@@ -115,6 +116,15 @@
           <button data-action="quality" data-quality="high">HIGH</button>
         </div>
         <p class="note">Low removes shadows and renders at lower resolution. High is best on a dedicated GPU.</p>
+        <p class="label">CAR TUNING</p>
+        <label class="tune-row"><span>ACCELERATION</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="acceleration"><b data-tuning-value="acceleration">1.00×</b></label>
+        <label class="tune-row"><span>TOP SPEED</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="topSpeed"><b data-tuning-value="topSpeed">1.00×</b></label>
+        <label class="tune-row"><span>STEERING</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="steering"><b data-tuning-value="steering">1.00×</b></label>
+        <label class="tune-row"><span>DRIFT</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="drift"><b data-tuning-value="drift">1.00×</b></label>
+        <label class="tune-row"><span>SUSPENSION</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="suspension"><b data-tuning-value="suspension">1.00×</b></label>
+        <label class="tune-row"><span>BRAKES</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="brake"><b data-tuning-value="brake">1.00×</b></label>
+        <label class="tune-row"><span>NITRO</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="nitro"><b data-tuning-value="nitro">1.00×</b></label>
+        <p class="note">Tuning applies immediately and is saved in this browser.</p>
         <p class="label">MINI-MAP</p>
         <div class="segmented">
           <button id="minimapToggle" data-action="minimap">ON</button>
@@ -150,6 +160,7 @@
         <canvas id="minimap" width="300" height="300"></canvas>
       </div>
 
+      <div id="speedLines" aria-hidden="true"></div>
       <section class="speedo">
         <div class="gear" id="gear">N</div>
         <div class="speed"><span id="speed">000</span><small>KM/H</small></div>
@@ -157,9 +168,15 @@
           <div class="rpm-bar"><div id="rpmFill"></div></div>
           <span class="rpm-label">RPM <b id="rpm">900</b></span>
         </div>
+        <div class="nitro" id="nitroWrap">
+          <div class="nitro-bar"><div id="nitroFill"></div></div>
+          <span class="rpm-label">NITRO · SHIFT</span>
+        </div>
+        <div class="drift-score" id="driftScore">DRIFT 0</div>
+        <div class="camera-mode" id="cameraMode">CHASE CAM</div>
       </section>
 
-      <div class="hint">W A S D · SPACE HANDBRAKE · C CAMERA · R RESET · ESC PAUSE</div>
+      <div class="hint">W A S D · SPACE DRIFT · SHIFT NITRO · C CAMERA · R RESET · ESC PAUSE</div>
       <div id="toast" class="toast hidden"></div>
 
       <div id="touch">
@@ -171,6 +188,8 @@
           <button data-touch="brake" class="brake">BRAKE</button>
           <button data-touch="gas" class="gas">GAS</button>
           <button data-touch="hb" class="hb">HAND</button>
+          <button data-touch="nitro" class="nitro-btn">NITRO</button>
+          <button data-action="camera" class="cam-btn" aria-label="Change camera">CAM</button>
         </div>
       </div>
     </div>

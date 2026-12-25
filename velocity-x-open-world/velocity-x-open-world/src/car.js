@@ -112,7 +112,11 @@ export function buildCar(colorHex, vehicleType = 'sports') {
     wheels.push({ pivot, spin, front, radius: 0.37 });
   }
 
-  return { root, tilt, shell, wheels, body: null, paint };
+  return {
+    root, tilt, shell, wheels, body: null, paint,
+    brakeMats: [tailMat], headMats: [headMat],
+    exhausts: [[-0.45, 0.4, -2.32], [0.45, 0.4, -2.32]]
+  };
 }
 
 // Cockpit dashboard. Attached to the camera, so it stays in view in cockpit mode.
@@ -141,7 +145,7 @@ export function buildDashboard() {
 
 
 // Places the car at the tyre contact height and smoothly damps chassis motion.
-export function syncCar(car, v, dt, hidden) {
+export function syncCar(car, v, dt, hidden, input = {}) {
   car.root.visible = !hidden;
   car.root.position.set(v.x, v.groundY, v.z);
   car.root.rotation.y = v.yaw;
@@ -152,16 +156,19 @@ export function syncCar(car, v, dt, hidden) {
   const fh = drivingHeight(v.x + sy * 2.2, v.z + cy * 2.2);
   const bh = drivingHeight(v.x - sy * 2.2, v.z - cy * 2.2);
   const terrainPitch = -Math.atan2(fh - bh, 4.4);
-  const accelPitch = THREE.MathUtils.clamp(-v.accel * 0.0018, -0.025, 0.025);
+  // Suspension tuning: stiffer = less body movement, faster settling.
+  const stiffness = v.tuning?.suspension ?? 1;
+  const compliance = 1 / stiffness;
+  const accelPitch = THREE.MathUtils.clamp(-v.accel * 0.0018 * compliance, -0.04, 0.04);
   const targetPitch = THREE.MathUtils.clamp(terrainPitch + accelPitch, -0.16, 0.16);
   const targetRoll = THREE.MathUtils.clamp(
-    -v.yawRate * Math.min(v.speed, 35) * 0.0022,
-    -0.045,
-    0.045
+    -v.yawRate * Math.min(v.speed, 35) * 0.0022 * compliance,
+    -0.07,
+    0.07
   );
 
-  const pitchBlend = 1 - Math.exp(-dt * 4.5);
-  const rollBlend = 1 - Math.exp(-dt * 5);
+  const pitchBlend = 1 - Math.exp(-dt * 4.5 * stiffness);
+  const rollBlend = 1 - Math.exp(-dt * 5 * stiffness);
   car.tilt.rotation.x += (targetPitch - car.tilt.rotation.x) * pitchBlend;
   car.tilt.rotation.z += (targetRoll - car.tilt.rotation.z) * rollBlend;
 
@@ -169,5 +176,12 @@ export function syncCar(car, v, dt, hidden) {
     w.spin.rotation.x -= (v.forwardSpeed * dt) / (w.radius || 0.37);
     if (w.front) w.pivot.rotation.y = v.steerAngle;
   }
+
+  // Brake lights flare under braking; headlights stay on for the sunset world.
+  const braking = (input.brake ?? 0) > 0 && v.forwardSpeed > 0.5;
+  for (const mat of car.brakeMats || []) {
+    mat.emissiveIntensity += ((braking ? 3.4 : 1.3) - mat.emissiveIntensity) * Math.min(1, dt * 14);
+  }
+  for (const mat of car.headMats || []) mat.emissiveIntensity = 2.1;
 }
 

@@ -4,6 +4,9 @@ import { Vehicle, CAR } from '../src/physics.js';
 import { buildCar } from '../src/car.js';
 import { DEFENDER_SPEC } from '../src/defender.js';
 import { getSpawnPose, getRoutes, getSamples, groundHeight, drivingHeight, nearestRoad, getResetPose } from '../src/roads.js';
+import CAMPUS_MAP from '../data/gla-campus.js';
+import { GLA_CAMPUS_ORIGIN } from '../src/config.js';
+import { addBoxCollider, nearbyColliders } from '../src/scenery.js';
 
 let failures = 0;
 function check(name, ok, detail = '') {
@@ -21,15 +24,18 @@ const NONE = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 const routes = getRoutes();
 const samples = getSamples();
 const bridges = samples.filter((s) => s.bridge).length;
-check('road network has 18 routes including Delhi Road and GLA campus streets', routes.length === 18, `${routes.length} routes`);
+check('road network includes Delhi Road, coastal highway, city loop and GLA campus streets',
+  routes.length >= 60 && routes.some((r) => r.name === 'COASTAL HIGHWAY') &&
+  routes.some((r) => r.name === 'CITY LOOP') && routes.some((r) => r.name === 'G BLOCK ROAD'),
+  `${routes.length} routes`);
 const delhiRoad = routes.find((route) => route.name === 'DELHI ROAD');
-const glaHighway = routes.find((route) => route.name === 'HIGHWAY (ASSUMED)');
+const glaHighway = routes.find((route) => route.name === 'AGRA-DELHI ROAD (NH-19)');
 check('Delhi Road is a long connecting highway', !!delhiRoad && delhiRoad.count > 700,
   delhiRoad ? `${delhiRoad.count} road samples` : 'missing');
 if (delhiRoad && glaHighway) {
   const delhiEnd = samples[delhiRoad.start + delhiRoad.count - 1];
   const glaStart = samples[glaHighway.start];
-  check('Delhi Road joins the GLA entrance highway', Math.hypot(delhiEnd.x - glaStart.x, delhiEnd.z - glaStart.z) < 2);
+  check('Delhi Road joins the GLA Main Gate', Math.hypot(delhiEnd.x - glaStart.x, delhiEnd.z - glaStart.z) < 2 && Math.hypot(glaStart.x - GLA_CAMPUS_ORIGIN.x, glaStart.z - GLA_CAMPUS_ORIGIN.z) < 2);
 }
 const gameSpawn = getSpawnPose();
 const openingRoad = nearestRoad(gameSpawn.x, gameSpawn.z);
@@ -166,6 +172,106 @@ check('Defender exposes doors, camera sockets and collider proxies',
 check('Defender wheel bottoms align with the grounded origin',
   defender.wheels.every((wheel) =>
     Math.abs(wheel.pivot.position.y - DEFENDER_SPEC.wheelRadius) < 1e-6));
+
+// 11. GLA campus data integrity: labelled landmarks and grounds are present.
+const buildingNames = new Set(CAMPUS_MAP.buildings.map((b) => b.name));
+const requiredLandmarks = [
+  'Academic Block 1', 'Academic Block 2', 'AB-3 (Mechanical Block)', 'Academic Block 7',
+  'Academic Block 8', 'AB-11 (CSED Building)', 'GLA ITM', 'C Block Mess',
+  'E & F Block Mess', 'CV Ramayan Boys Hostel', 'BK Hostel', 'Godavari Hostel',
+  'BI Block Hostel', 'G Block', 'G Block Boys Hostel', 'Hindu Temple',
+  'GLA Mini Canteen', 'GD Subway', 'GLA Staff Residence 1', 'GLA Staff Residence 2',
+  'GLA University Polytechnic', 'ITM Canteen'
+];
+check('campus data includes the labelled GLA landmarks',
+  requiredLandmarks.every((name) => buildingNames.has(name)) && CAMPUS_MAP.buildings.length >= 45,
+  `${CAMPUS_MAP.buildings.length} buildings`);
+check('campus data includes KC, Ninad, Cricket and Football grounds',
+  ['KC Ground', 'Ninad Ground', 'Cricket Ground', 'Football Ground']
+    .every((name) => CAMPUS_MAP.green_areas.some((g) => g.name === name)));
+check('campus frame is metric with the Main Gate as origin',
+  CAMPUS_MAP.frame.metres_per_px === 1 && CAMPUS_MAP.gate.point_px[0] === 0 && CAMPUS_MAP.gate.point_px[1] === 0);
+
+// Every campus road endpoint should connect to another road (or leave the map
+// at the Agra-Delhi highway), so the drivable network has no dead stubs
+// floating away from the rest of the world.
+{
+  const campusSamples = samples.filter((sample) => sample.x > GLA_CAMPUS_ORIGIN.x - 220);
+  let connected = 0;
+  let endpoints = 0;
+  for (const route of routes) {
+    if (route.closed) continue;
+    for (const idx of [route.start, route.start + route.count - 1]) {
+      const end = samples[idx];
+      if (end.x < GLA_CAMPUS_ORIGIN.x - 220) continue;
+      endpoints++;
+      const near = campusSamples.some((other) =>
+        other.route !== end.route && Math.hypot(other.x - end.x, other.z - end.z) < 30);
+      if (near) connected++;
+    }
+  }
+  check('campus road endpoints connect to the wider network',
+    endpoints > 0 && connected / endpoints > 0.82,
+    `${connected}/${endpoints} endpoints connected`);
+}
+
+// 12. Nitro: drains while boosting, adds speed, refills afterwards.
+{
+  const boosted = new Vehicle();
+  boosted.reset(spawn.x, spawn.z, spawn.yaw);
+  drive(boosted, { ...NONE, throttle: 1 }, 4);
+  const beforeNitro = boosted.speed;
+  const tankBefore = boosted.nitro;
+  drive(boosted, { ...NONE, throttle: 1, nitro: true }, 2);
+  check('nitro activates, drains the tank and adds speed',
+    boosted.nitro < tankBefore && boosted.speed > beforeNitro,
+    `${beforeNitro.toFixed(1)} -> ${boosted.speed.toFixed(1)} m/s, tank ${boosted.nitro.toFixed(2)}`);
+  const tankAfterBoost = boosted.nitro;
+  drive(boosted, NONE, 3);
+  check('nitro refills when not boosting', boosted.nitro > tankAfterBoost);
+}
+
+// 13. Tuning sliders actually change handling.
+{
+  const stock = new Vehicle();
+  stock.reset(spawn.x, spawn.z, spawn.yaw);
+  drive(stock, { ...NONE, throttle: 1 }, 4);
+  const tuned = new Vehicle({ acceleration: 1.6, brake: 1.6 });
+  tuned.reset(spawn.x, spawn.z, spawn.yaw);
+  drive(tuned, { ...NONE, throttle: 1 }, 4);
+  check('acceleration tuning makes the car quicker', tuned.speed > stock.speed + 2,
+    `stock ${stock.speed.toFixed(1)} vs tuned ${tuned.speed.toFixed(1)} m/s`);
+  tuned.setTuning({ acceleration: 99 });
+  check('tuning values are clamped to a safe range', tuned.tuning.acceleration === 1.6);
+}
+
+// 14. Drift scoring banks points after a slide.
+{
+  const drifter = new Vehicle();
+  drifter.reset(spawn.x, spawn.z, spawn.yaw);
+  drive(drifter, { ...NONE, throttle: 1 }, 6);
+  drive(drifter, { throttle: 1, brake: 0, steer: 1, handbrake: true }, 1.6);
+  const chained = drifter.driftChain > 0 || drifter.driftScore > 0;
+  drive(drifter, NONE, 4);
+  check('drifting builds and banks a drift score', chained && drifter.driftScore > 0,
+    `score ${drifter.driftScore}`);
+}
+
+// 15. Oriented building colliders stop the car without a huge circular wall.
+{
+  addBoxCollider(0, 900, 20, 10, 0);
+  check('box collider is discoverable nearby', nearbyColliders(0, 900, 5).some((c) => c.box));
+  const crasher = new Vehicle();
+  crasher.reset(0, 860, 0); // facing +z, straight at the box at z=900
+  drive(crasher, { ...NONE, throttle: 1 }, 5);
+  check('car is stopped by the building box collider', crasher.z < 892,
+    `stopped at z=${crasher.z.toFixed(1)}`);
+  const passer = new Vehicle();
+  passer.reset(30, 860, 0); // 10 m clear of the box edge: must not be blocked
+  drive(passer, { ...NONE, throttle: 1 }, 5);
+  check('car passes beside the building without an invisible wall', passer.z > 905,
+    `reached z=${passer.z.toFixed(1)}`);
+}
 
 console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

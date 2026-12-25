@@ -1,24 +1,38 @@
 # VELOCITY X — Open World Driving
 
 A free, browser-based 3D open-world driving game built with **Three.js** and **Vite**.
-Start on the long **Delhi Road**, follow it east, pass the GLA University main gate and explore
-an approximate 3D version of the Mathura campus with the same Defender and driving physics.
+Start on **Delhi Road**, drive east through the GLA University Main Gate and explore a
+detailed 3D recreation of the Mathura campus — then continue to the coastal highway,
+cable-stayed bridge and Velocity City in the same open world.
 
 ## Features
 
 - **Extended world** — 4 km × 4 km driving area with mountains, rolling hills, four lakes and snowy peaks.
 - **Delhi Road** — a roughly 1.65 km connector from the original Highway Ring to the GLA University entrance.
-- **GLA University campus** — 11 campus roads, a main gate, named academic blocks, lawns, trees and building collisions.
-- **18 mapped routes** — the six original open-world routes, Delhi Road and the GLA campus network.
+- **GLA University campus** — Main Gate, boundary wall, footpaths, streetlights, parking with
+  parked cars, and 50 named buildings/landmarks: Academic Blocks 1–12, GLA ITM, IBM,
+  Polytechnic, hostels (CV Ramayan, BK, Godavari, BI, I&J, Boys Wings, G Block, Girls),
+  messes (C, E&F, G&H, Wing's), canteens, Hindu Temple, Staff Residences and Guest House.
+  Grounds include KC, Ninad, Cricket (with pitch), Football, Basketball, Handball,
+  Children, Lawn Tennis and a helipad.
+- **68 mapped routes** — the original open-world routes, Delhi Road, Coastal Highway,
+  City Loop/Link and the GLA campus network (GLA Road, GLNA Road, G Block Road,
+  Wings Path and the OSM campus streets).
+- **Velocity City + cable-stayed bridge** — city towers with lit windows, guardrails and
+  highway lighting on the fast roads, and a cable-stayed bridge over the lake crossing.
+- **Nitro + drift scoring** — Shift (or the mobile NITRO button) for boost with exhaust
+  flames, a HUD nitro meter, drift smoke, skid marks and a combo drift score.
+- **Car tuning** — Settings sliders for acceleration, top speed, steering, drift,
+  suspension, brakes and nitro strength; saved in the browser and applied live.
 - **Scenery** — pine and round trees, bushes, flowers, rocks, houses along the roads, drifting clouds, sky gradient and sun shadows.
 - **Five driveable vehicles** — Azure GT, Crimson R, Solar Yellow, Arctic White and the new default Defender 110 utility build.
 - **Driving model** — acceleration, braking, reverse, speed-sensitive steering, handbrake drift,
   automatic gears with RPM, collisions with trees, rocks and houses, and water that blocks the car.
 - **Cameras** — chase, close and cockpit views (press **C**). Speed widens the field of view.
-- **HUD** — digital KM/H speedometer, gear, RPM bar, time, distance, top speed, current route name and a live mini-map.
+- **HUD** — digital KM/H speedometer, gear, RPM bar, nitro meter, drift score, camera mode, time, distance, top speed, current route name and a live mini-map with GLA landmark labels.
 - **Menus** — main menu, car selection, controls guide, credits, pause menu and graphics settings.
 - **Graphics presets** — Low, Medium and High (shadow quality and resolution). Settings are saved in the browser.
-- **Mobile** — on-screen steering, gas, brake, handbrake and camera controls.
+- **Mobile** — on-screen steering, gas, brake, handbrake, nitro and camera controls.
 
 ## Default vehicle — Defender 110
 
@@ -57,6 +71,7 @@ full rigid-body, raycast-wheel or anti-roll simulation.
 | A / ← | Steer left |
 | D / → | Steer right |
 | Space | Handbrake / drift |
+| Shift | Nitro boost |
 | C | Change camera (chase → close → cockpit) |
 | R | Reset car to the nearest road |
 | Esc | Pause / resume |
@@ -89,11 +104,13 @@ src/
   noise.js          deterministic noise and random number generator
   terrain.js        height function: hills, mountains, lake basins
   roads.js          road network, Delhi Road, campus routes, bridges and reset points
-  campus.js         GLA buildings, gate, campus lawns, trees and road signs
+  campus.js         GLA buildings, gate, grounds, parking, wall, footpaths, trees, signs
+  expansion.js      Velocity City, cable-stayed bridge, guardrails, highway lights
+  effects.js        pooled drift smoke, skid marks and nitro exhaust flames
   world.js          terrain mesh, roads, water, sky, clouds
   scenery.js        trees, bushes, flowers, rocks, houses and collision grid
 data/
-  gla-campus.json   editable campus roads and estimated building footprints
+  gla-campus.json   campus roads/buildings/grounds in local metres (see sources below)
   car.js            vehicle model dispatch, dashboard, wheel and body animation
   defender.js       procedural Defender 110 body, rack, lamps, spare, ladder and named rig sockets
   physics.js        vehicle model and collisions
@@ -107,21 +124,36 @@ tests/sim.test.mjs  headless checks for the driving model
 
 ## Deploy on GitHub Pages
 
-The game is built with Vite, so GitHub needs to build it before publishing. The included
-workflow does this automatically on every push to `main`.
+The live game at https://ujjwalpratap001.github.io/mini-car-game/ is served by
+GitHub Pages directly from the repository `main` branch: the root `index.html`
+forwards to `velocity-x-open-world/`, which forwards to this project, and the
+browser loads Three.js from the CDN import map in `index.html`. Pushing to
+`main` therefore updates the live game (allow a minute for Pages + CDN cache).
+The Vite build (`npm run build`) is used for local production checks and by
+the GitHub Actions test/build workflow; asset paths are relative
+(`base: './'`), so the build also works from a repository subfolder.
 
-1. Replace the old files in your repository with the contents of this project.
-   The project root should contain `package.json`, `vite.config.js`, `index.html`, `src/`,
-   and `.github/workflows/deploy.yml`.
-2. Commit and push to `main`.
-3. On GitHub, open **Settings → Pages**.
-4. Under **Build and deployment → Source**, choose **GitHub Actions**.
-   (This replaces the old "Deploy from a branch" option, which cannot run a build.)
-5. Open the **Actions** tab and wait for "Deploy VELOCITY X to GitHub Pages" to finish.
-6. Your game will be live at `https://USERNAME.github.io/REPOSITORY-NAME/`.
+## GLA campus map: sources, scale and accuracy
 
-Asset paths are relative (`base: './'`), so the game works from a repository subfolder
-without any changes.
+- **Coordinate frame:** `data/gla-campus.json` uses local metres. The origin is
+  the GLA University Main Gate reference point (approx. 27.605135, 77.592406);
+  +x is east, +z is south, north is -z. In the game world the gate sits at
+  (920, 30) and the player spawns on Delhi Road west of it, facing east.
+- **OpenStreetMap:** campus road geometry and the Academic Block / canteen /
+  GD Subway / Girls Hostel / Boys Wings footprints are derived from
+  OpenStreetMap data (© OpenStreetMap contributors, ODbL 1.0,
+  https://www.openstreetmap.org/copyright), converted from lat/lon with an
+  equirectangular projection around the Main Gate. Each such entry is marked
+  `"confidence": "osm"` / `"osm-footprint"` with its OSM way id.
+- **Reference screenshots:** the remaining labelled landmarks (hostels,
+  messes, temple, grounds, parking) were placed from the owner's labelled
+  campus reference images relative to the OSM anchors and are marked
+  `"confidence": "reference-estimate"`.
+- **Estimates / unverified:** building heights and floors (except where OSM
+  has `building:levels`), supplemental landmark positions and dimensions,
+  ground/court sizes, boundary-wall line, parking layout, and all surrounding
+  highway/city/bridge geometry. This is a recognisable game recreation, not a
+  surveyed map. No Google/Mappls tile imagery is embedded.
 
 ## Requirements
 
@@ -136,9 +168,10 @@ without any changes.
 - Trees and rocks can be collided with, but the world has no guard rails on land, so you can drive
   off-road across grass. Off-road is slower.
 - Junctions where two routes cross are simple overlaps rather than designed intersections.
-- GLA campus roads, building footprints and the 0.7 m/px map scale are first-pass estimates traced from screenshots, not a verified survey or GIS dataset.
+- Campus accuracy limits are listed under "GLA campus map: sources, scale and accuracy" above.
 
 ## Licence
 
-Educational project. All world geometry is generated in code, so there are no external
-3D models or textures to license. Three.js is MIT-licensed.
+Educational project. World geometry is generated in code; there are no external 3D models.
+Campus map data derived from OpenStreetMap is © OpenStreetMap contributors (ODbL 1.0).
+Three.js is MIT-licensed.

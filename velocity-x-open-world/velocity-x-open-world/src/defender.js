@@ -502,6 +502,9 @@ export function buildDefender() {
     wheels,
     body: bodyCollider,
     paint,
-    spec: DEFENDER_SPEC
+    spec: DEFENDER_SPEC,
+    brakeMats: [tailMat],
+    headMats: [headlampMat],
+    exhausts: [[0.63, 0.28, -1.98], [0.63, 0.28, -1.98]]
   };
 }

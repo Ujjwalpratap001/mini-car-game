@@ -3,10 +3,11 @@ import { WORLD_SIZE, DECK_Y, ROAD_HALF, SUN_DIR } from './config.js';
 import { groundHeight, getSamples, getRoutes, buildRibbon } from './roads.js';
 import { buildScenery } from './scenery.js';
 import { buildCampus } from './campus.js';
+import { buildExpansion } from './expansion.js';
 import { makeNoise } from './noise.js';
 
-const SKY_TOP = 0x2a78cc;
-const SKY_HORIZON = 0xbfe3f2;
+const SKY_TOP = 0x2e6fc4;
+const SKY_HORIZON = 0xf2cf9e; // warm late-afternoon horizon
 const tint = makeNoise(77);
 const tick = () => new Promise((r) => setTimeout(r, 16));
 
@@ -71,6 +72,10 @@ function buildRoads(scene) {
   const gravelMat = side(new THREE.MeshStandardMaterial({ color: 0x8a8170, roughness: 1 }));
   group.add(new THREE.Mesh(buildRibbon(ROAD_HALF + 1.7, ROAD_HALF, 0.22), gravelMat));
   group.add(new THREE.Mesh(buildRibbon(-ROAD_HALF, -ROAD_HALF - 1.7, 0.22), gravelMat));
+
+  const curbMat = side(new THREE.MeshStandardMaterial({ color: 0xb9b2a2, roughness: 0.9 }));
+  group.add(new THREE.Mesh(buildRibbon(ROAD_HALF + 0.55, ROAD_HALF + 0.05, 0.34), curbMat));
+  group.add(new THREE.Mesh(buildRibbon(-(ROAD_HALF + 0.05), -(ROAD_HALF + 0.55), 0.34), curbMat));
 
   const lineMat = side(new THREE.MeshStandardMaterial({ color: 0xe9edf2, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
   group.add(new THREE.Mesh(buildRibbon(ROAD_HALF - 0.45, ROAD_HALF - 0.25, 0.36), lineMat));
@@ -266,6 +271,10 @@ export async function buildWorld(scene, onProgress) {
   onProgress(0.5, 'Building the GLA University campus…');
   await tick();
   buildCampus(scene);
+
+  onProgress(0.58, 'Building the city and cable-stayed bridge…');
+  await tick();
+  buildExpansion(scene);
 
   onProgress(0.62, 'Filling the lakes…');
   await tick();
