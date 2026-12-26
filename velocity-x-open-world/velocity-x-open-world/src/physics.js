@@ -1,4 +1,4 @@
-import { groundHeight, drivingHeight, nearestRoad } from './roads.js';
+import { groundHeight, drivingHeight, nearestRoad, getSamples, getRoutes } from './roads.js';
 import { nearbyColliders } from './scenery.js';
 import { ROAD_HALF } from './config.js';
 
@@ -44,6 +44,10 @@ export class Vehicle {
     this.wet = 0;              // 0 dry .. 1 wet road (weather)
     this.dynamicColliders = []; // traffic cars, updated by the living-world system
     this.slopeAccel = 0;
+    this.stuckTime = 0;
+    this.stuckAnchor = null;
+    this.recoveryCooldown = 0;
+    this.recoveryCount = 0;
     this.reset(0, 0, 0);
   }
 
@@ -70,8 +74,14 @@ export class Vehicle {
       gear: 0,
       rpm: 900,
       drifting: false,
+      slopeAccel: 0,
       groundY: drivingHeight(x, z)
     });
+    const n = nearestRoad(x, z);
+    this.onRoad = !!n && n.d <= (n.s.halfWidth ?? ROAD_HALF) + 0.8;
+    this.stuckTime = 0;
+    this.stuckAnchor = null;
+    this.recoveryCooldown = Math.max(0, (this.recoveryCooldown || 0));
   }
 
   // inp = { throttle 0..1, brake 0..1, steer -1..1, handbrake boolean }
@@ -112,13 +122,18 @@ export class Vehicle {
       else if (vf > -CAR.MAX_REV) a -= CAR.REVERSE * B;
     }
     a -= CAR.DRAG * vf * Math.abs(vf);
-    if (T === 0 && B === 0 && vf !== 0) a -= CAR.ROLL * Math.sign(vf);
-    if (!this.onRoad && vf !== 0) a -= spec.offroadDrag * Math.sign(vf); // grass/gravel drag (SUVs suffer less)
+    // Rolling/off-road resistance must fade to zero at standstill. As a
+    // constant sign() force it could exactly cancel engine torque on a
+    // slope or grass (weakest car + low tuning), leaving the car stuck
+    // at 000 km/h in N with full throttle — the reported immobilisation.
+    const resist = Math.tanh(vf / 1.6);
+    if (T === 0 && B === 0) a -= CAR.ROLL * resist;
+    if (!this.onRoad) a -= spec.offroadDrag * resist; // grass/gravel drag (SUVs suffer less)
     a += this.slopeAccel; // gravity on hills: climbs cost speed, descents give it back
 
     const prev = vf;
     vf += a * h;
-    if (T === 0 && prev !== 0 && Math.sign(prev) !== Math.sign(vf)) vf = 0; // no jitter at standstill
+    if (T === 0 && B === 0 && prev !== 0 && Math.sign(prev) !== Math.sign(vf)) vf = 0; // no jitter at standstill
 
     if (inp.handbrake && Math.abs(vf) > 0.3) {
       const d = Math.min(Math.abs(vf), CAR.HANDBRAKE * h);
@@ -160,8 +175,8 @@ export class Vehicle {
 
     if (groundHeight(nx, nz) < -0.2) {
       // Water is a wall (bridges and shorelines are fine)
-      this.vx *= -0.3;
-      this.vz *= -0.3;
+      this.vx *= -0.12;
+      this.vz *= -0.12;
       this.impact = Math.min(1, this.impact + 0.3);
       nx = this.x;
       nz = this.z;
@@ -204,8 +219,8 @@ export class Vehicle {
           const worldPushZ = -pushX * sin + pushZ * cos;
           const vn = this.vx * worldPushX + this.vz * worldPushZ;
           if (vn < 0) {
-            this.vx -= 1.25 * vn * worldPushX;
-            this.vz -= 1.25 * vn * worldPushZ;
+            this.vx -= 1.12 * vn * worldPushX;
+            this.vz -= 1.12 * vn * worldPushZ;
             this.impact = Math.min(1, this.impact + Math.abs(vn) * 0.05);
           }
         }
@@ -227,8 +242,8 @@ export class Vehicle {
         nz = c.z + dz * min;
         const vn = this.vx * dx + this.vz * dz;
         if (vn < 0) {
-          this.vx -= 1.3 * vn * dx;
-          this.vz -= 1.3 * vn * dz;
+          this.vx -= 1.12 * vn * dx;
+          this.vz -= 1.12 * vn * dz;
           this.impact = Math.min(1, this.impact + Math.abs(vn) * 0.05);
         }
       }
@@ -258,7 +273,7 @@ export class Vehicle {
     // Slope gravity for the next step (sampled once per frame, not per sub-step)
     const aheadH = drivingHeight(this.x + sy * 6, this.z + cy * 6);
     const behindH = drivingHeight(this.x - sy * 6, this.z - cy * 6);
-    this.slopeAccel = Math.max(-4.5, Math.min(4.5, -9.81 * (aheadH - behindH) / 12));
+    this.slopeAccel = Math.max(-3.4, Math.min(3.4, -9.81 * (aheadH - behindH) / 12));
 
     this.impact *= Math.exp(-dt * 2.5);
 
@@ -270,7 +285,109 @@ export class Vehicle {
     const low = gi > 0 ? gearTop[gi - 1] : 0;
     const high = gearTop[gi];
     const frac = Math.min(1, Math.max(0, (sp - low) / (high - low)));
-    this.gear = this.forwardSpeed < -0.5 ? -1 : sp < 0.8 ? 0 : gi + 1;
+    this.gear = this.forwardSpeed < -0.5 ? -1
+      : sp >= 0.8 ? gi + 1
+      : inp.throttle > 0 ? 1
+      : inp.brake > 0 ? -1
+      : 0;
     this.rpm = sp < 0.3 ? 900 + inp.throttle * 700 : 900 + frac * (this.spec.redline - 900);
+
+    // ----- Smart auto-unstuck -----
+    // Genuine immobilisation only: a pedal is held, the car is barely
+    // moving AND has not displaced, for a sustained period. Normal
+    // braking/parking (no pedal, or still rolling) never triggers it.
+    this.recoveryCooldown = Math.max(0, this.recoveryCooldown - dt);
+    const pedalHeld = inp.throttle > 0 || inp.brake > 0;
+    if (pedalHeld && !inp.handbrake && this.speed < 0.45) {
+      if (!this.stuckAnchor) this.stuckAnchor = { x: this.x, z: this.z };
+      const displaced = Math.hypot(this.x - this.stuckAnchor.x, this.z - this.stuckAnchor.z);
+      if (displaced > 2.2) {
+        this.stuckAnchor = { x: this.x, z: this.z };
+        this.stuckTime = 0;
+      } else {
+        this.stuckTime += dt;
+      }
+      if (this.stuckTime > 2.6 && this.recoveryCooldown <= 0) {
+        if (this.recover()) {
+          this.recoveryCooldown = 8; // anti-loop: no repeated recovery
+          this.stuckTime = 0;
+          this.stuckAnchor = null;
+        } else {
+          this.stuckTime = 0;
+        }
+      }
+    } else {
+      this.stuckTime = 0;
+      this.stuckAnchor = null;
+    }
+  }
+
+  // Find the nearest valid, clear road pose and place the car on it,
+  // facing along the road in whichever direction is closer to the
+  // current heading. Candidates are validated for collider clearance
+  // over the whole car footprint, dry ground and sane grade, so
+  // recovery never drops the car inside a wall/ramp/building/water.
+  findRecoveryPose() {
+    const samples = getSamples();
+    const routes = getRoutes();
+    const candidates = [];
+    for (let i = 0; i < samples.length; i += 2) {
+      const s = samples[i];
+      const d2 = (s.x - this.x) ** 2 + (s.z - this.z) ** 2;
+      if (d2 < 500 * 500) candidates.push({ s, d2, i });
+    }
+    candidates.sort((a, b) => a.d2 - b.d2);
+    const radius = this.spec.radius;
+    for (const { s, i } of candidates.slice(0, 900)) {
+      if (groundHeight(s.x, s.z) < -0.2 && !s.bridge) continue;
+      const route = routes[s.route];
+      const local = i - route.start;
+      const prev = samples[route.start + Math.max(0, local - 2)];
+      const next = samples[route.start + Math.min(route.count - 1, local + 2)];
+      if (prev && next && Math.abs(next.y - prev.y) > 3.2) continue; // too steep
+      // Footprint clearance: centre + four corners of the car.
+      const fx = s.tx;
+      const fz = s.tz;
+      const rx = fz;
+      const rz = -fx;
+      let clear = true;
+      for (const [along, side] of [[0, 0], [2.3, 0.95], [2.3, -0.95], [-2.3, 0.95], [-2.3, -0.95]]) {
+        const px = s.x + fx * along + rx * side;
+        const pz = s.z + fz * along + rz * side;
+        for (const c of [...nearbyColliders(px, pz, radius + 3), ...this.dynamicColliders]) {
+          if (c.box) {
+            const cos = Math.cos(c.yaw);
+            const sin = Math.sin(c.yaw);
+            const relX = px - c.x;
+            const relZ = pz - c.z;
+            const lx = relX * cos - relZ * sin;
+            const lz = relX * sin + relZ * cos;
+            if (Math.abs(lx) < c.halfW + radius * 0.72 && Math.abs(lz) < c.halfD + radius * 0.72) {
+              clear = false;
+              break;
+            }
+          } else if (Math.hypot(px - c.x, pz - c.z) < c.r + radius * 0.72) {
+            clear = false;
+            break;
+          }
+        }
+        if (!clear) break;
+      }
+      if (!clear) continue;
+      const yawFwd = Math.atan2(s.tx, s.tz);
+      const yawBack = yawFwd + Math.PI;
+      const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+      const yaw = angDiff(yawFwd, this.yaw) <= angDiff(yawBack, this.yaw) ? yawFwd : yawBack;
+      return { x: s.x, z: s.z, yaw, route: route.name };
+    }
+    return null;
+  }
+
+  recover() {
+    const pose = this.findRecoveryPose();
+    if (!pose) return null;
+    this.reset(pose.x, pose.z, pose.yaw);
+    this.recoveryCount++;
+    return pose;
   }
 }

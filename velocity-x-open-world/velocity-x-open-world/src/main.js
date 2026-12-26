@@ -40,6 +40,9 @@ const SHOT_POSES = {
   summit: { x: 535, z: 692, yaw: 1.64 },
   fuel: { x: 468, z: 30, yaw: Math.PI / 2 },
   cockpit: { x: 868, z: 30, yaw: Math.PI / 2, cam: 2 },
+  ramp: { x: -594, z: 438, yaw: Math.PI / 2 },
+  cityloop: { x: -716, z: 430, yaw: Math.PI },
+  villagecentre: { x: -610, z: 176, yaw: 1.95 },
   menu: null, garage: null, map: null
 };
 const SHOT = SHOT_PARAMS.get('shot');
@@ -537,8 +540,14 @@ function syncPlaceList() {
   }).join('');
 }
 function resetToRoad() {
-  const p = getResetPose(vehicle.x, vehicle.z);
-  vehicle.reset(p.x, p.z, p.yaw);
+  // Validated nearest-road recovery (clearance-checked), falling back
+  // to the plain nearest-road pose if no candidate passes.
+  const pose = vehicle.recover();
+  if (!pose) {
+    const p = getResetPose(vehicle.x, vehicle.z);
+    vehicle.reset(p.x, p.z, p.yaw);
+  }
+  vehicle.recoveryCooldown = 8;
   chase.snap = true;
   toast('CAR RESET TO ROAD');
 }
@@ -780,7 +789,12 @@ function frame(now) {
   if (mode === 'playing') {
     lastInput = input.read();
     vehicle.dynamicColliders = world.living.colliders;
+    const recoveriesBefore = vehicle.recoveryCount;
     vehicle.update(lastInput, dt);
+    if (vehicle.recoveryCount > recoveriesBefore) {
+      chase.snap = true;
+      toast('RECOVERED TO NEAREST ROAD');
+    }
     runDist += vehicle.speed * dt;
     hud.update(vehicle, {
       dist: runDist, camera: chase.current.name, carName: CARS[settings.car].name

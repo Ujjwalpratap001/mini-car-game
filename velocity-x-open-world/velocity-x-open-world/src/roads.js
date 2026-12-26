@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { rawHeight } from './terrain.js';
-import { HALF_WORLD, ROAD_HALF, SHOULDER, DECK_Y, SAMPLE_SPACING, GLA_CAMPUS_ORIGIN } from './config.js';
+import { rawHeight, isWater } from './terrain.js';
+import { HALF_WORLD, ROAD_HALF, SHOULDER, DECK_Y, SAMPLE_SPACING, GLA_CAMPUS_ORIGIN, CITY_RAMP } from './config.js';
 import CAMPUS_MAP from '../data/gla-campus.js';
 
 // ---------------------------------------------------------------
@@ -146,9 +146,18 @@ function buildNetwork() {
     const m = spaced.length;
 
     const raw = spaced.map((p) => rawHeight(p.x, p.z));
-    const wet = raw.map((h) => h < -0.3);            // under water -> bridge deck
-    const target = raw.map((h, i) => (wet[i] ? DECK_Y : h + 0.3));
-    const smooth = smoothArray(target, 8, def.closed); // gentle ramps and slopes
+    // Bridge only over an actual lake basin, not every dry dip below y=0.
+    const wet = spaced.map((p, i) => isWater(p.x, p.z) && raw[i] < 0.4);
+    // Deck height follows the smoothed shore height (clamped), instead of
+    // snapping to one absolute height that approaches must dive/climb to.
+    // Short campus streets keep a tight window; long rural routes smooth
+    // over ~72 m so grades stay drivable without leaving the terrain.
+    const win = ri >= 14 ? 4 : 18;
+    const landSmooth = smoothArray(raw.map((h) => h + 0.3), win, def.closed);
+    const target = raw.map((h, i) => (wet[i]
+      ? Math.max(DECK_Y, Math.min(landSmooth[i], DECK_Y + 7))
+      : h + 0.3));
+    const smooth = smoothArray(target, win, def.closed);
 
     const start = samples.length;
     for (let i = 0; i < m; i++) {
@@ -264,7 +273,7 @@ export function nearestRoad(x, z) {
         tz: dz / length,
         y: a.y + (b.y - a.y) * t,
         raw,
-        bridge: (a.bridge && b.bridge) || raw < -0.3,
+        bridge: a.bridge && b.bridge,
         route: a.route,
         halfWidth: a.halfWidth ?? ROAD_HALF
       };
@@ -294,6 +303,13 @@ export function groundHeight(x, z) {
 
 // Height of the surface the tyres should actually touch (asphalt is lifted above terrain).
 export function drivingHeight(x, z) {
+  // City stunt ramp wedge (smoothstep profile, flush at the base).
+  if (Math.abs(z - CITY_RAMP.z) <= CITY_RAMP.halfWidth &&
+      x >= CITY_RAMP.xBase && x <= CITY_RAMP.xTop) {
+    const t = (x - CITY_RAMP.xBase) / (CITY_RAMP.xTop - CITY_RAMP.xBase);
+    const base = rawHeight(CITY_RAMP.xBase, CITY_RAMP.z);
+    return base + CITY_RAMP.height * t * t * (3 - 2 * t) + 0.05;
+  }
   const raw = rawHeight(x, z);
   const n = nearestRoad(x, z);
   if (!n) return raw;
@@ -341,9 +357,11 @@ export function buildRibbon(offA, offB, lift, surfaceFilter = null, opts = {}) {
       const vzB = s.z + nz * offB * widthScale;
       // Outer edges can hug the terrain so shoulders/skirts never float
       // as slabs over steep slopes (bridges keep deck height).
-      const yA = opts.terrainEdge && Math.abs(offA) > ROAD_HALF && !s.bridge
+      const edgeA = opts.terrainEdgeA ?? (opts.terrainEdge && Math.abs(offA) > ROAD_HALF);
+      const edgeB = opts.terrainEdgeB ?? (opts.terrainEdge && Math.abs(offB) > ROAD_HALF);
+      const yA = edgeA && !s.bridge
         ? Math.min(s.y + lift, rawHeight(vxA, vzA) + (opts.edgeLift ?? 0.12)) : s.y + lift;
-      const yB = opts.terrainEdge && Math.abs(offB) > ROAD_HALF && !s.bridge
+      const yB = edgeB && !s.bridge
         ? Math.min(s.y + lift, rawHeight(vxB, vzB) + (opts.edgeLift ?? 0.12)) : s.y + lift;
       pos.push(vxA, yA, vzA, vxB, yB, vzB);
       // World-scale UVs: u across the road in metres/8, v along arc length/8
@@ -362,7 +380,7 @@ export function buildRibbon(offA, offB, lift, surfaceFilter = null, opts = {}) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  if (opts.terrainEdge) {
+  if (opts.terrainEdge || opts.terrainEdgeA || opts.terrainEdgeB) {
     geo.computeVertexNormals();
   } else {
     const normals = new Float32Array(vertexCount * 3);

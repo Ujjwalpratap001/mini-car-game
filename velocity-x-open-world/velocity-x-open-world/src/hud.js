@@ -135,10 +135,9 @@ function buildMapBackground() {
     g.arc(px, py, 6, 0, Math.PI * 2);
     g.fill();
     g.stroke();
-    g.fillStyle = 'rgba(255,244,207,0.95)';
-    g.font = '800 13px Inter, Arial, sans-serif';
-    g.textAlign = 'center';
-    g.fillText(place.name.toUpperCase(), px, py - 11);
+    // Place names are drawn dynamically (circle-safe on the minimap,
+    // full labels on the world map); baking them here clipped them
+    // against the circular minimap boundary.
   }
   return c;
 }
@@ -166,7 +165,7 @@ export class Hud {
     this.canvas = $('minimap');
     this.ctx = this.canvas.getContext('2d');
     this.bg = buildMapBackground();
-    this.frame = 0;
+    this.frame = 9; // first update refreshes route/place labels immediately
     this.lastRouteName = '';
     this.waypoint = PLACES[0];
   }
@@ -213,7 +212,7 @@ export class Hud {
       }
       const wp = this.waypoint || GLA_TARGET;
       const distanceToWp = Math.hypot(wp.x - v.x, wp.z - v.z);
-      this.mapTargetEl.textContent = `${(wp.name || 'GLA').toUpperCase()} → ${formatDistance(distanceToWp)}`;
+      this.mapTargetEl.textContent = `${(wp.name || 'GLA').toUpperCase().replace('GLA UNIVERSITY', 'GLA')} → ${formatDistance(distanceToWp)}`;
       if (this.placeEl) {
         let nearest = PLACES[0];
         let best = Infinity;
@@ -280,6 +279,35 @@ export class Hud {
     g.fillText((wp.icon || '◆'), labelX + labelWidth / 2, labelY + labelHeight / 2);
   }
 
+  // Draw a label clamped inside the circular minimap safe area: the
+  // available half-width is the circle chord at the label's y, minus
+  // padding, and the font shrinks until the text fits that chord.
+  drawSafeLabel(text, mx, my, W, H, color = 'rgba(255,244,207,0.95)') {
+    const g = this.ctx;
+    const cx = W / 2;
+    const cy = H / 2;
+    const r = Math.min(W, H) / 2;
+    const pad = r * 0.09;
+    let y = Math.max(cy - r + pad + 6, Math.min(cy + r - pad - 4, my));
+    const chord = Math.sqrt(Math.max(0, r * r - (y - cy) ** 2)) - pad;
+    if (chord < 18) return;
+    let size = Math.max(8, Math.min(13, W * 0.042));
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    while (size > 7) {
+      g.font = `800 ${size}px Inter, Arial, sans-serif`;
+      if (g.measureText(text).width <= chord * 2) break;
+      size -= 1;
+    }
+    const half = g.measureText(text).width / 2;
+    const x = Math.max(cx - chord + half, Math.min(cx + chord - half, mx));
+    g.fillStyle = 'rgba(8,14,27,0.55)';
+    const tw = half * 2;
+    g.fillRect(x - half - 3, y - size * 0.72, tw + 6, size * 1.44);
+    g.fillStyle = color;
+    g.fillText(text, x, y);
+  }
+
   drawMap(v) {
     const c = this.canvas;
     const g = this.ctx;
@@ -307,8 +335,18 @@ export class Hud {
       g.beginPath();
       g.arc(mx, my, 2.4, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = 'rgba(255,244,207,0.92)';
-      g.fillText(label.name.replace('Academic Block ', 'AB-'), mx, my - 5);
+      this.drawSafeLabel(label.name.replace('Academic Block ', 'AB-'), mx, my - 9, W, H);
+    }
+
+    // District/place labels, clamped inside the circle safe area.
+    for (const place of PLACES) {
+      if (Math.abs(place.x - v.x) > VIEW_M / 2 || Math.abs(place.z - v.z) > VIEW_M / 2) continue;
+      const mx = ((place.x - MAP_BOUNDS.minX) * PX_PER_M - sx) / src * W;
+      const my = ((place.z - MAP_BOUNDS.minZ) * PX_PER_M - sy) / src * H;
+      // Keep district labels clear of the heading zone at the bottom.
+      const labelY = my > H * 0.72 ? my - 34 : my - 20;
+      if (labelY > H * 0.8) continue;
+      this.drawSafeLabel(place.name.toUpperCase(), mx, labelY, W, H, '#ffe19a');
     }
 
     // GLA destination arrow and the player's position share the same north-up map.
@@ -344,6 +382,13 @@ export class Hud {
     g.clearRect(0, 0, W, H);
     g.drawImage(this.bg, 0, 0, W, H);
     const toPx = (x, z) => [((x - MAP_BOUNDS.minX) / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX)) * W, ((z - MAP_BOUNDS.minZ) / (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ)) * H];
+    g.font = '800 13px Inter, Arial, sans-serif';
+    g.textAlign = 'center';
+    for (const place of PLACES) {
+      const [px2, py2] = toPx(place.x, place.z);
+      g.fillStyle = 'rgba(255,244,207,0.95)';
+      g.fillText(place.name.toUpperCase(), px2, py2 - 11);
+    }
     if (this.waypoint) {
       const [wx, wy] = toPx(this.waypoint.x, this.waypoint.z);
       g.strokeStyle = '#f2c230';

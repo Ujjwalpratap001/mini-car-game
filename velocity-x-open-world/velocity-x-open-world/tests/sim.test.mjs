@@ -8,7 +8,8 @@ import { getSpawnPose, getRoutes, getSamples, groundHeight, drivingHeight, neare
 import { TIME_OF_DAY } from '../src/world.js';
 import { TIME_OF_DAY_KEYS } from '../src/settings.js';
 import CAMPUS_MAP from '../data/gla-campus.js';
-import { GLA_CAMPUS_ORIGIN, CARS, PLACES } from '../src/config.js';
+import { GLA_CAMPUS_ORIGIN, CARS, PLACES, CITY_RAMP } from '../src/config.js';
+import { isWater, rawHeight } from '../src/terrain.js';
 import { addBoxCollider, nearbyColliders } from '../src/scenery.js';
 
 let failures = 0;
@@ -315,6 +316,65 @@ check('new free-roam places are connected by named roads',
   ['PALM AVENUE', 'VILLAGE LANE', 'LAKEVIEW DRIVE', 'SUMMIT ROAD'].every((name) =>
     routes.some((r) => r.name === name)) && PLACES.length >= 8,
   PLACES.map((p) => p.name).join(', '));
+
+// 16. Repair pass regressions.
+{
+  // Bridge decks only over real lakes (dry dips below y=0 are not water).
+  check('bridge samples are all over lake basins',
+    samples.filter((sm) => sm.bridge).every((sm) => isWater(sm.x, sm.z)));
+  // City/village plateaus: building corners share one ground height.
+  check('Velocity City plateau is flat for towers',
+    Math.abs(rawHeight(-665, 375) - rawHeight(-457, 459)) < 0.6,
+    `${rawHeight(-665, 375).toFixed(1)} vs ${rawHeight(-457, 459).toFixed(1)}`);
+  check('Braj Village plateau is flat for houses',
+    Math.abs(rawHeight(-618, 150) - rawHeight(-500, 210)) < 0.6);
+  // Village Lane centre is drivable: no bridge flag, sane height.
+  const lane = nearestRoad(-575, 185);
+  check('Village Lane centre is a normal road surface',
+    !!lane && lane.d < 0.1 && !lane.s.bridge);
+  // Stunt ramp profile: flush at base, full height at lip.
+  const rampBase = drivingHeight(CITY_RAMP.xBase, CITY_RAMP.z);
+  const rampLip = drivingHeight(CITY_RAMP.xTop, CITY_RAMP.z);
+  check('city ramp rises smoothly from base to lip',
+    rampLip - rampBase > CITY_RAMP.height - 0.4,
+    `base ${rampBase.toFixed(1)} lip ${rampLip.toFixed(1)}`);
+  // Stuck-in-N root cause: weakest car, lowest tuning, off-road slope.
+  // Constant sign() drag used to cancel engine torque exactly.
+  const weak = new Vehicle({ acceleration: 0.5 }, CARS[5].physics);
+  weak.reset(-575, 150, Math.PI / 2); // grass north of the village
+  weak.onRoad = false;
+  weak.slopeAccel = -3.4;
+  drive(weak, { ...NONE, throttle: 1 }, 3);
+  check('weakest car still moves off-road uphill at low tuning',
+    weak.speed > 1.5, `${weak.speed.toFixed(1)} m/s`);
+  check('gear shows a drive gear under throttle, not N', weak.gear >= 1);
+  // Auto-unstuck: nose against a wall, throttle held -> recovery fires.
+  addBoxCollider(-575, 120, 30, 2, 0);
+  const stuck = new Vehicle(null, CARS[0].physics);
+  stuck.reset(-575, 124.5, Math.PI); // facing -z into the wall
+  const before = stuck.recoveryCount;
+  drive(stuck, { ...NONE, throttle: 1 }, 6);
+  check('auto-recovery frees a genuinely immobilised car',
+    stuck.recoveryCount > before, `recoveries ${stuck.recoveryCount - before}`);
+  // Recovery pose is on a road with clearance.
+  const rec = new Vehicle(null, CARS[0].physics);
+  rec.reset(-575, 185, 0);
+  const pose = rec.recover();
+  const poseRoad = pose && nearestRoad(pose.x, pose.z);
+  check('manual recovery lands on a road centreline',
+    !!poseRoad && poseRoad.d < 0.6, pose ? pose.route : 'none');
+  // No recovery while simply parked with no pedal.
+  const parked = new Vehicle(null, CARS[0].physics);
+  parked.reset(spawn.x, spawn.z, spawn.yaw);
+  drive(parked, NONE, 5);
+  check('parked car is never auto-recovered', parked.recoveryCount === 0);
+  // AURELION GT-S drives the village lane through the centre.
+  const aurelion = new Vehicle(null, CARS[0].physics);
+  aurelion.reset(-645, 172, Math.atan2(0.92, 0.39));
+  drive(aurelion, { ...NONE, throttle: 1 }, 4);
+  check('AURELION GT-S drives through Braj Village centre',
+    aurelion.x > -585, `reached x=${aurelion.x.toFixed(0)}`);
+}
 
 console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

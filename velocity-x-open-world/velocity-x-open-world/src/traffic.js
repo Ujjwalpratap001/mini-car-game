@@ -186,9 +186,9 @@ export function buildLivingWorld(scene) {
     // [x1,z1,x2,z2] sidewalk strolls
     [-680, 560, -450, 560],           // Palm Avenue
     [-690, 322, -430, 322],           // City north sidewalk
-    [-600, 160, -545, 215],           // Village
+    [-632, 163, -558, 174],           // Village north sidewalk (clear of lane)
     [478, 44, 532, 44],               // Fuel station forecourt
-    [852, 8, 852, 58],                // GLA gate approach
+    [838, 54, 884, 54],               // GLA gate south footpath (not crossing road)
     [985, -30, 985, 90],              // Campus main street
     [-168, 232, -168, 268]            // Lake pier shore
   ];

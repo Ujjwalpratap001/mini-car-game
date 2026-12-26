@@ -756,3 +756,54 @@ body.photo-mode #hud .speedo, body.photo-mode #hud .hint, body.photo-mode #touch
   .speedo { right: 128px; }
   .cam-btn { display: none !important; }
 }
+
+/* ===== Repair pass: circular minimap safe area + HUD spacing =====
+   The heading used to sit at bottom:12px on the circle's narrow chord
+   with nowrap text, so road/target labels clipped against the boundary
+   and collided with the controls hint. It now lives inside the safe
+   chord (inset 17% sides, bottom 13.5%), scales with the minimap via
+   container-query units, and the hint clears the minimap/speedo. */
+.minimap-wrap {
+  container-type: inline-size;
+  width: min(208px, 30vmin);
+  height: min(208px, 30vmin);
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+}
+.minimap-heading {
+  left: 17%;
+  right: 17%;
+  bottom: 13.5%;
+  padding: 6px 2px 3px;
+  gap: 3px;
+}
+#mapRoadName {
+  font-size: clamp(6.5px, 5.4cqw, 12px);
+  letter-spacing: 0.06em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#mapTargetDistance {
+  font-size: clamp(5.5px, 4.1cqw, 9px);
+  letter-spacing: 0.04em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hint {
+  bottom: max(10px, env(safe-area-inset-bottom));
+  max-width: calc(100vw - 680px); font-size: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1100px) {
+  .hint { display: none; }
+}
+@media (max-height: 520px) {
+  .minimap-wrap { width: 108px; height: 108px; left: auto; right: 10px; top: 64px; bottom: auto; }
+  .minimap-heading { bottom: 12%; }
+}
+@media (hover: none) and (min-height: 521px) {
+  .minimap-wrap { bottom: 148px; }
+}

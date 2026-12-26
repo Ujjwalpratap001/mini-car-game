@@ -45,8 +45,11 @@ function addSign(parent, title, sub, x, z, yaw, w = 7) {
   group.add(board);
   const postMat = new THREE.MeshStandardMaterial({ color: 0x4a5553, metalness: 0.6, roughness: 0.4 });
   for (const off of [-w * 0.36, w * 0.36]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 3.2, 7), postMat);
-    post.position.set(off, 1.6, 0);
+    const wx = x + Math.cos(yaw) * off;
+    const wz = z - Math.sin(yaw) * off;
+    const baseY = groundHeight(wx, wz) - y;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 3.2 - baseY + 0.6, 7), postMat);
+    post.position.set(off, (3.2 + baseY - 0.6) / 2, 0);
     group.add(post);
   }
   parent.add(group);
@@ -66,6 +69,11 @@ function house(parent, x, z, yaw, wallColor, roofColor, scale = 1) {
   const glass = new THREE.MeshStandardMaterial({
     color: 0x9fd4ea, roughness: 0.18, metalness: 0.25, emissive: 0xffd98a, emissiveIntensity: 0.18
   });
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(8.7, 1.6, 7.2),
+    new THREE.MeshStandardMaterial({ color: 0x9a8d76, roughness: 0.95 }));
+  plinth.position.y = -0.55; // foundation skirt: never floats on a slope
+  plinth.receiveShadow = true;
+  g.add(plinth);
   const body = new THREE.Mesh(new THREE.BoxGeometry(8, 4.6, 6.5), wall);
   body.position.y = 2.3;
   body.castShadow = body.receiveShadow = true;
@@ -235,9 +243,9 @@ export function buildPlaces(scene) {
   // City parking lot at the east end of Palm Avenue
   {
     const lot = new THREE.Mesh(
-      new THREE.BoxGeometry(46, 0.24, 30),
+      new THREE.BoxGeometry(46, 2.6, 30),
       new THREE.MeshStandardMaterial({ ...concreteMaps(), roughness: 0.95 }));
-    lot.position.set(-388, groundHeight(-388, 552) + 0.05, 552);
+    lot.position.set(-388, groundHeight(-388, 552) - 1.12, 552);
     lot.receiveShadow = true;
     group.add(lot);
     const lineMat = new THREE.MeshStandardMaterial({ color: 0xe8ecf0, roughness: 0.8 });
@@ -258,26 +266,37 @@ export function buildPlaces(scene) {
     const cz = 185;
     const villageHouses = [
       [-618, 150, 0.5], [-596, 132, 0.15], [-556, 134, -0.2], [-528, 156, -0.6],
-      [-622, 205, 1.25], [-530, 218, -1.2], [-560, 238, Math.PI], [-600, 240, Math.PI + 0.2]
+      [-622, 205, 1.25], [-500, 210, -1.2], [-560, 238, Math.PI], [-600, 240, Math.PI + 0.2]
     ];
     villageHouses.forEach(([x, z, yaw], i) => {
       house(group, x, z, yaw, houseWalls[(i + 2) % houseWalls.length], houseRoofs[i % houseRoofs.length], 0.92);
     });
-    // Village well + chhatri pavilion at the centre
-    const wy = groundHeight(cx, cz);
+    // Village well + chhatri pavilion. The well used to sit at the exact
+    // centre of Village Lane (-575,185) with a 2.6 m collider, blocking
+    // the only driving route; it now stands on a stone plaza beside the
+    // pavilion, clear of the lane, spawn and recovery paths.
+    const wellX = cx + 34;
+    const wellZ = cz - 27;
+    const wy = groundHeight(wellX, wellZ);
+    const plaza = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.2, 5.6, 0.5, 20),
+      new THREE.MeshStandardMaterial({ ...concreteMaps(), roughness: 0.95 }));
+    plaza.position.set(wellX, wy + 0.08, wellZ);
+    plaza.receiveShadow = true;
+    group.add(plaza);
     const well = new THREE.Mesh(
       new THREE.CylinderGeometry(2.2, 2.4, 1.1, 14, 1, true),
       new THREE.MeshStandardMaterial({ color: 0xa89a82, roughness: 0.95, side: THREE.DoubleSide }));
-    well.position.set(cx, wy + 0.55, cz);
+    well.position.set(wellX, wy + 0.8, wellZ);
     well.castShadow = true;
     group.add(well);
     const water = new THREE.Mesh(
       new THREE.CircleGeometry(2.0, 18),
       new THREE.MeshStandardMaterial({ color: 0x1d6d86, roughness: 0.15 }));
     water.rotation.x = -Math.PI / 2;
-    water.position.set(cx, wy + 0.82, cz);
+    water.position.set(wellX, wy + 1.07, wellZ);
     group.add(water);
-    addCollider(cx, cz, 2.6);
+    addCollider(wellX, wellZ, 2.6);
     const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe9e2d5, roughness: 0.8 });
     for (const [px, pz] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) {
       const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 4.4, 8), pillarMat);
@@ -327,7 +346,7 @@ export function buildPlaces(scene) {
       addCollider(hx, hz, 2.4);
     }
     palms(group, [[-640, 196, 0.04], [-512, 196, -0.04], [-575, 128, 0], [-548, 252, 0.03]]);
-    addSign(group, 'BRAJ VILLAGE', 'WELCOME', -612, 172, Math.PI / 2 + 0.3, 8);
+    addSign(group, 'BRAJ VILLAGE', 'WELCOME', -618, 164, Math.PI / 2 + 0.3, 8);
   }
 
   // ---------- Highway Fuel & Café on Delhi Road ----------
@@ -336,9 +355,9 @@ export function buildPlaces(scene) {
     const fz = 66;
     const fy = groundHeight(fx, fz);
     const slab = new THREE.Mesh(
-      new THREE.BoxGeometry(58, 0.3, 40),
+      new THREE.BoxGeometry(58, 3.0, 40),
       new THREE.MeshStandardMaterial({ ...concreteMaps(), roughness: 0.95 }));
-    slab.position.set(fx, fy + 0.05, fz);
+    slab.position.set(fx, fy - 1.3, fz);
     slab.receiveShadow = true;
     group.add(slab);
     const canopy = new THREE.Mesh(
@@ -424,9 +443,9 @@ export function buildPlaces(scene) {
     const vz = 662;
     const vy = groundHeight(vx, vz);
     const platform = new THREE.Mesh(
-      new THREE.CylinderGeometry(11, 12, 1.1, 22),
+      new THREE.CylinderGeometry(11, 12.5, 4.5, 22),
       new THREE.MeshStandardMaterial({ ...concreteMaps(), roughness: 0.95 }));
-    platform.position.set(vx, vy + 0.4, vz);
+    platform.position.set(vx, vy - 1.3, vz);
     platform.receiveShadow = true;
     group.add(platform);
     const railMat = new THREE.MeshStandardMaterial({ color: 0x4a5553, metalness: 0.65, roughness: 0.4 });

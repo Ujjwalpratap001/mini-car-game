@@ -23,6 +23,24 @@ function smoothstep(a, b, x) {
   return t * t * (3 - 2 * t);
 }
 
+// True only inside an actual lake basin. Dry rolling hills can dip below
+// y=0; treating every sub-zero sample as water (the old bridge test) put
+// fake "bridge decks" at a fixed height across dry land, creating steep
+// road dives, floating decks and disconnected guardrails.
+export function isWater(x, z) {
+  return LAKES.some((l) => Math.hypot(x - l.x, z - l.z) < l.r * 0.98);
+}
+
+// Broad, gently blended building plateaus. Velocity City towers and Braj
+// Village houses were previously planted at the terrain height of their
+// centre point on steep slopes, so corners floated or buried and the
+// City Loop climbed ~45 m around its west side.
+function plateau(h, x, z, cx, cz, rx, rz, target) {
+  const d = Math.hypot((x - cx) / rx, (z - cz) / rz);
+  const blend = smoothstep(1.0, 1.45, d);
+  return target + (h - target) * blend;
+}
+
 export function rawHeight(x, z) {
   // Rolling hills
   let h = 6 + (noise.fbm(x * 0.0026, z * 0.0026, 5) - 0.4) * 55;
@@ -43,6 +61,9 @@ export function rawHeight(x, z) {
     const f = smoothstep(1.0, 0.55, d);
     h = h * (1 - f) - l.depth * f;
   }
+  // Velocity City + Palm Avenue plateau and Braj Village plateau.
+  h = plateau(h, x, z, -560, 445, 235, 200, 17);
+  h = plateau(h, x, z, -575, 190, 155, 115, 5.6);
   // Give the campus a broad, gently blended plateau.
   const campusDx = (x - (GLA_CAMPUS_ORIGIN.x + 430)) / 680;
   const campusDz = (z - GLA_CAMPUS_ORIGIN.z) / 520;

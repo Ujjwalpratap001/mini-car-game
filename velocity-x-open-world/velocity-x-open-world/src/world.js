@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_SIZE, DECK_Y, ROAD_HALF, SUN_DIR } from './config.js';
 import { groundHeight, getSamples, getRoutes, buildRibbon } from './roads.js';
+import { rawHeight } from './terrain.js';
 import { buildScenery } from './scenery.js';
 import { buildCampus } from './campus.js';
 import { buildExpansion } from './expansion.js';
@@ -125,8 +126,8 @@ function buildRoads(scene) {
   group.add(skirtR, skirtL);
 
   const curbMat = side(new THREE.MeshStandardMaterial({ color: 0x8f887a, roughness: 0.92 }));
-  group.add(new THREE.Mesh(buildRibbon(ROAD_HALF + 0.55, ROAD_HALF + 0.05, 0.34), curbMat));
-  group.add(new THREE.Mesh(buildRibbon(-(ROAD_HALF + 0.05), -(ROAD_HALF + 0.55), 0.34), curbMat));
+  group.add(new THREE.Mesh(buildRibbon(ROAD_HALF + 0.55, ROAD_HALF + 0.05, 0.34, null, { terrainEdgeA: true, edgeLift: 0.1 }), curbMat));
+  group.add(new THREE.Mesh(buildRibbon(-(ROAD_HALF + 0.05), -(ROAD_HALF + 0.55), 0.34, null, { terrainEdgeB: true, edgeLift: 0.1 }), curbMat));
 
   const lineMat = side(new THREE.MeshStandardMaterial({ color: 0xd8dce0, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2 }));
   group.add(new THREE.Mesh(buildRibbon(ROAD_HALF - 0.32, ROAD_HALF - 0.18, 0.345), lineMat));
@@ -140,7 +141,9 @@ function buildRoads(scene) {
     for (let k = 0; k < r.count; k += 3) {
       const s = samples[r.start + k];
       if (!r.closed && k === r.count - 1) continue;
-      dashPositions.push(s);
+      const ahead = samples[r.start + Math.min(r.count - 1, k + 2)];
+      const behind = samples[r.start + Math.max(0, k - 2)];
+      dashPositions.push({ s, grade: (ahead.y - behind.y) / 8 });
     }
   }
   const dashes = new THREE.InstancedMesh(
@@ -149,27 +152,52 @@ function buildRoads(scene) {
     dashPositions.length
   );
   const dummy = new THREE.Object3D();
-  dashPositions.forEach((s, i) => {
+  dashPositions.forEach(({ s, grade }, i) => {
     dummy.position.set(s.x, s.y + 0.335, s.z);
-    dummy.rotation.set(0, Math.atan2(s.tx, s.tz), 0);
+    dummy.rotation.set(-Math.atan(grade), Math.atan2(s.tx, s.tz), 0, 'YXZ');
     dummy.updateMatrix();
     dashes.setMatrixAt(i, dummy.matrix);
   });
   dashes.instanceMatrix.needsUpdate = true;
   group.add(dashes);
 
-  // Bridge pillars
-  const pillarMat = new THREE.MeshStandardMaterial({ color: 0xb9bfc8, roughness: 0.8 });
-  const pillarGeo = new THREE.CylinderGeometry(1.4, 1.6, DECK_Y + 16, 10);
-  for (let idx = 0; idx < samples.length; idx++) {
-    // only every 12th bridge sample gets a pillar, keeping the count low
-    const s = samples[idx];
-    if (!s.bridge || idx % 12 !== 0) continue;
-    const p = new THREE.Mesh(pillarGeo, pillarMat);
-    p.position.set(s.x, (DECK_Y - 16) / 2, s.z);
-    p.castShadow = true;
-    group.add(p);
+  // Bridge pillars: one pair every ~20 m along each contiguous bridge
+  // run, sized from the lake bed to the actual deck height at that
+  // sample (the old fixed-height pillars stopped short of raised decks
+  // and were placed by global index, leaving unsupported spans).
+  const pillarSpots = [];
+  for (const r of getRoutes()) {
+    let run = 0;
+    for (let k = 0; k < r.count; k++) {
+      const s = samples[r.start + k];
+      if (!s.bridge) { run = 0; continue; }
+      if (run % 10 === 4) pillarSpots.push(s);
+      run++;
+    }
   }
+  const pillars = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(1.25, 1.5, 1, 10),
+    new THREE.MeshStandardMaterial({ color: 0xb9bfc8, roughness: 0.8 }),
+    Math.max(1, pillarSpots.length * 2));
+  let pi = 0;
+  for (const s of pillarSpots) {
+    for (const side of [-1, 1]) {
+      const px = s.x - s.tz * side * (s.halfWidth - 0.8);
+      const pz = s.z + s.tx * side * (s.halfWidth - 0.8);
+      const top = s.y + 0.15;
+      const bottom = Math.min(rawHeight(px, pz), -1) - 1.5;
+      dummy.position.set(px, (top + bottom) / 2, pz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, top - bottom, 1);
+      dummy.updateMatrix();
+      pillars.setMatrixAt(pi++, dummy.matrix);
+    }
+  }
+  pillars.count = pi;
+  pillars.instanceMatrix.needsUpdate = true;
+  pillars.frustumCulled = false;
+  pillars.castShadow = true;
+  group.add(pillars);
 
   scene.add(group);
 }

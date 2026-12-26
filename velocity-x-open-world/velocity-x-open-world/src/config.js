@@ -21,6 +21,15 @@ export const SHOULDER = 4.5;             // terrain blends into the road over th
 export const DECK_Y = 5.4;               // bridge deck height above the water
 export const SAMPLE_SPACING = 2;         // metres between road samples
 
+// Grounded stunt ramp inside Velocity City (between tower rows),
+// launching east toward City Link. drivingHeight() adds this wedge so
+// the car really climbs it; the prism in expansion.js uses the same
+// numbers. (South of the parking lot was rejected: Highway Ring
+// crosses there on an embankment.)
+export const CITY_RAMP = Object.freeze({
+  z: 438, halfWidth: 3.2, xBase: -578, xTop: -558, height: 3.1
+});
+
 // ---------- Lighting ----------
 export const SUN_DIR = new THREE.Vector3(-0.5, 0.78, -0.36).normalize();
 

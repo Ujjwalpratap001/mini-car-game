@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { getRoutes, getSamples, groundHeight } from './roads.js';
+import { rawHeight } from './terrain.js';
+import { CITY_RAMP } from './config.js';
 import { addBoxCollider } from './scenery.js';
 import { facadeTexture, roofMaps, concreteMaps, contactShadowMaterial } from './textures.js';
 
@@ -63,6 +65,17 @@ function buildCity(scene) {
       color: palette[i % palette.length], map, roughness: 0.78, metalness: 0.08
     });
     const y = groundHeight(x, z);
+    // Foundation plinth sunk below the lowest corner so no tower corner
+    // floats or intersects the sidewalk slab on sloping ground.
+    const cornerMin = Math.min(
+      rawHeight(x - w / 2, z - d / 2), rawHeight(x + w / 2, z - d / 2),
+      rawHeight(x - w / 2, z + d / 2), rawHeight(x + w / 2, z + d / 2));
+    const foundation = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 2.4, Math.max(1.2, y - cornerMin + 1.6), d + 2.4),
+      new THREE.MeshStandardMaterial({ color: 0x6e7680, roughness: 0.92 }));
+    foundation.position.set(x, (y + cornerMin) / 2 - 0.55, z);
+    foundation.receiveShadow = true;
+    group.add(foundation);
     const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     tower.position.set(x, y + h / 2 - 0.5, z);
     tower.castShadow = true;
@@ -70,10 +83,10 @@ function buildCity(scene) {
     group.add(tower);
     // Sidewalk slab + contact shadow + glazed shop podium at street level
     const walk = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 9, 0.35, d + 9),
+      new THREE.BoxGeometry(w + 9, 1.8, d + 9),
       new THREE.MeshStandardMaterial({ ...concreteMaps(), roughness: 0.95 })
     );
-    walk.position.set(x, y - 0.1, z);
+    walk.position.set(x, y - 0.82, z);
     walk.receiveShadow = true;
     group.add(walk);
     const contact = new THREE.Mesh(new THREE.PlaneGeometry(w + 16, d + 16), contactShadowMaterial(0.8));
@@ -82,17 +95,17 @@ function buildCity(scene) {
     contact.renderOrder = 1;
     group.add(contact);
     const podium = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 3.5, 4.6, d + 3.5),
+      new THREE.BoxGeometry(w + 3.5, 4.0, d + 3.5),
       new THREE.MeshStandardMaterial({ color: 0x2c4256, metalness: 0.4, roughness: 0.16, envMapIntensity: 1.3 })
     );
-    podium.position.set(x, y + 1.8, z);
+    podium.position.set(x, y + 2.0, z);
     podium.castShadow = podium.receiveShadow = true;
     group.add(podium);
     const awning = new THREE.Mesh(
       new THREE.BoxGeometry(w + 5, 0.35, d + 5),
       new THREE.MeshStandardMaterial({ color: [0xb5462f, 0x1f6f5c, 0xc9a24d, 0x2f5f8f][i % 4], roughness: 0.7 })
     );
-    awning.position.set(x, y + 4.25, z);
+    awning.position.set(x, y + 4.55, z); // clear gap above podium roof
     group.add(awning);
     const roof = new THREE.Mesh(
       new THREE.BoxGeometry(w + 1, 1.1, d + 1),
@@ -142,11 +155,13 @@ function buildCity(scene) {
   sign.position.set(sx, groundHeight(sx, sz) + 5.4, sz);
   group.add(sign);
   for (const off of [-4.6, 4.6]) {
+    const baseY = groundHeight(sx + off, sz);
+    const topY = groundHeight(sx, sz) + 4.4;
     const post = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.2, 4.4, 8),
+      new THREE.CylinderGeometry(0.16, 0.2, topY - baseY + 0.8, 8),
       new THREE.MeshStandardMaterial({ color: 0x4a5553, metalness: 0.6, roughness: 0.4 })
     );
-    post.position.set(sx + off, groundHeight(sx, sz) + 2.2, sz);
+    post.position.set(sx + off, (topY + baseY - 0.8) / 2, sz);
     group.add(post);
   }
 }
@@ -172,8 +187,8 @@ function buildCableStayedBridge(scene) {
       const px = s.x + nx * side * (s.halfWidth + 1.6);
       const pz = s.z + nz * side * (s.halfWidth + 1.6);
       // Tapered H-frame pylon legs (boxes read as structure at distance)
-      const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.7, 48, 2.6), steel);
-      pylon.position.set(px, s.y + 17, pz);
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.7, 58, 2.6), steel);
+      pylon.position.set(px, s.y + 13, pz); // legs reach below waterline
       pylon.rotation.y = Math.atan2(s.tx, s.tz);
       pylon.castShadow = true;
       group.add(pylon);
@@ -272,7 +287,12 @@ function buildGuardrailsAndLights(scene) {
       const off = (s.halfWidth ?? 5.5) + 1.1;
       if (k % 6 === 0) {
         for (const side of [-1, 1]) {
-          postPositions.push([s.x + nx * side * off, s.y, s.z + nz * side * off]);
+          const px = s.x + nx * side * off;
+          const pz = s.z + nz * side * off;
+          // Post base follows the actual terrain at the post (deck height
+          // on bridges) so posts never float over a downhill shoulder.
+          const baseY = s.bridge ? s.y : Math.min(s.y, rawHeight(px, pz));
+          postPositions.push([px, baseY, pz, s.y + 0.75]);
         }
       }
       if (k % 6 === 0 && k + 6 < samples.length) {
@@ -288,8 +308,10 @@ function buildGuardrailsAndLights(scene) {
       }
       if (k % 26 === 0) {
         const side = (k / 26) % 2 === 0 ? 1 : -1;
+        const lx = s.x + nx * side * (off + 1.4);
+        const lz = s.z + nz * side * (off + 1.4);
         lampPositions.push({
-          x: s.x + nx * side * (off + 1.4), y: s.y, z: s.z + nz * side * (off + 1.4),
+          x: lx, y: s.bridge ? s.y : Math.min(s.y, rawHeight(lx, lz)), z: lz,
           tx: s.tx, tz: s.tz, side
         });
       }
@@ -302,10 +324,11 @@ function buildGuardrailsAndLights(scene) {
     new THREE.MeshStandardMaterial({ color: 0x9aa4ae, metalness: 0.6, roughness: 0.4 }),
     Math.max(1, postPositions.length)
   );
-  postPositions.forEach(([x, y, z], i) => {
-    dummy.position.set(x, y + 0.35, z);
+  postPositions.forEach(([x, baseY, z, topY], i) => {
+    const height = Math.max(0.6, topY - baseY + 0.5);
+    dummy.position.set(x, baseY + height / 2 - 0.5, z);
     dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
+    dummy.scale.set(1, height / 1.7, 1);
     dummy.updateMatrix();
     posts.setMatrixAt(i, dummy.matrix);
   });
@@ -404,8 +427,12 @@ function buildGantries(scene) {
     group.rotation.y = Math.atan2(s.tx, s.tz);
     const span = (s.halfWidth ?? 5.5) * 2 + 4;
     for (const side of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 7.6, 8), steel);
-      post.position.set(side * span / 2, 3.8, 0);
+      const wx = s.x + Math.cos(Math.atan2(s.tx, s.tz)) * side * span / 2;
+      const wz = s.z - Math.sin(Math.atan2(s.tx, s.tz)) * side * span / 2;
+      const baseY = Math.min(0, rawHeight(wx, wz) - s.y);
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.34, 7.6 - baseY + 0.8, 8), steel);
+      post.position.set(side * span / 2, (7.6 + baseY - 0.8) / 2, 0);
       post.castShadow = true;
       group.add(post);
     }
@@ -423,8 +450,96 @@ function buildGantries(scene) {
   }
 }
 
+// Clean, grounded stunt ramp (replaces the reported overlapping
+// purple-ramp/black-box intersection: no such intersecting pair remains;
+// this is a single prism wedge with side skirts, support legs and a
+// landing pad, and drivingHeight() matches its profile exactly).
+function buildCityRamp(scene) {
+  const { z: rampZ, halfWidth, xBase, xTop, height } = CITY_RAMP;
+  const baseY = rawHeight(xBase, rampZ);
+  const group = new THREE.Group();
+  group.name = 'CityStuntRamp';
+  const SEG = 14;
+  const positions = [];
+  const indices = [];
+  const profileY = (t) => baseY + height * t * t * (3 - 2 * t) + 0.05;
+  // Driving surface strip
+  for (let i = 0; i <= SEG; i++) {
+    const t = i / SEG;
+    const x = xBase + (xTop - xBase) * t;
+    positions.push(x, profileY(t), rampZ - halfWidth, x, profileY(t), rampZ + halfWidth);
+  }
+  for (let i = 0; i < SEG; i++) {
+    const a = i * 2;
+    indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+  }
+  const surfGeo = new THREE.BufferGeometry();
+  surfGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  surfGeo.setIndex(indices);
+  surfGeo.computeVertexNormals();
+  const surf = new THREE.Mesh(surfGeo, new THREE.MeshStandardMaterial({
+    color: 0x6d3bd1, roughness: 0.55, metalness: 0.1, side: THREE.DoubleSide
+  }));
+  surf.castShadow = surf.receiveShadow = true;
+  group.add(surf);
+  // Side skirts down to the ground (no floating wedge edges)
+  for (const side of [-1, 1]) {
+    const sp = [];
+    const si = [];
+    for (let i = 0; i <= SEG; i++) {
+      const t = i / SEG;
+      const x = xBase + (xTop - xBase) * t;
+      const gz = rampZ + side * halfWidth;
+      sp.push(x, profileY(t), gz, x, rawHeight(x, gz) - 0.4, gz);
+    }
+    for (let i = 0; i < SEG; i++) {
+      const a = i * 2;
+      si.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    const skirtGeo = new THREE.BufferGeometry();
+    skirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    skirtGeo.setIndex(si);
+    skirtGeo.computeVertexNormals();
+    const skirt = new THREE.Mesh(skirtGeo, new THREE.MeshStandardMaterial({
+      color: 0x2a2e38, roughness: 0.8, side: THREE.DoubleSide
+    }));
+    skirt.castShadow = skirt.receiveShadow = true;
+    group.add(skirt);
+    // White edge stripe following the profile
+    const stripePts = [];
+    for (let i = 0; i <= SEG; i++) {
+      const t = i / SEG;
+      stripePts.push(new THREE.Vector3(
+        xBase + (xTop - xBase) * t, profileY(t) + 0.04, rampZ + side * (halfWidth - 0.28)));
+    }
+    const stripe = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(stripePts), SEG, 0.09, 6),
+      new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.6 }));
+    group.add(stripe);
+  }
+  // Support legs + landing pad at the lip
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x4a5553, metalness: 0.6, roughness: 0.4 });
+  for (const side of [-1, 1]) {
+    const legTop = profileY(1) - 0.1;
+    const legBase = rawHeight(xTop, rampZ + side * (halfWidth - 0.5)) - 0.4;
+    const leg = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, legTop - legBase, 0.45), legMat);
+    leg.position.set(xTop - 0.4, (legTop + legBase) / 2, rampZ + side * (halfWidth - 0.5));
+    leg.castShadow = true;
+    group.add(leg);
+  }
+  const pad = new THREE.Mesh(
+    new THREE.BoxGeometry(9, 0.35, halfWidth * 2 + 3),
+    new THREE.MeshStandardMaterial({ ...concreteMaps(), roughness: 0.95 }));
+  pad.position.set(xTop + 5.5, rawHeight(xTop + 6, rampZ) + 0.02, rampZ);
+  pad.receiveShadow = true;
+  group.add(pad);
+  scene.add(group);
+}
+
 export function buildExpansion(scene) {
   buildCity(scene);
+  buildCityRamp(scene);
   buildCableStayedBridge(scene);
   buildGuardrailsAndLights(scene);
   buildGantries(scene);

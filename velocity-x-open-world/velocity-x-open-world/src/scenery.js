@@ -61,7 +61,9 @@ function placeable(x, z, minRoadDist) {
   const h = groundHeight(x, z);
   if (h < 1.2) return null;
   const n = nearestRoad(x, z);
-  if (n && n.d < minRoadDist) return null;
+  // Clearance is relative to the actual road half-width: fixed offsets
+  // based on ROAD_HALF let rocks/bushes spawn on the 18 m Delhi Road.
+  if (n && n.d < Math.max(minRoadDist, (n.s.halfWidth ?? ROAD_HALF) + 2.5)) return null;
   const d = 2.5;
   const slope = Math.max(
     Math.abs(groundHeight(x + d, z) - h),
@@ -230,7 +232,7 @@ export function buildScenery(scene) {
     const z = s.z + s.tx * side * off;
     const p = placeable(x, z, ROAD_HALF + 1.5);
     if (!p || p.slope > 0.3) continue;
-    flowers.push({ x, y: p.h + 0.2, z, sx: 1, sy: 1, ry: 0, color: pick(rng, flowerColors) });
+    flowers.push({ x, y: p.h + 0.08, z, sx: 0.55, sy: 0.4, ry: 0, color: pick(rng, flowerColors) });
   }
   scene.add(makeInstanced(
     new THREE.SphereGeometry(0.28, 6, 4),
@@ -249,7 +251,7 @@ export function buildScenery(scene) {
     if (!p || (p.slope < 0.3 && p.h < 70)) continue;
     const s = 0.8 + rng() * 2.4;
     rocks.push({
-      x, y: p.h - 0.3 * s, z, sx: s, sy: s * (0.5 + rng() * 0.6), ry: rng() * 6.28,
+      x, y: p.h - 0.45 * s, z, // sunk into slope, never floating sx: s, sy: s * (0.5 + rng() * 0.6), ry: rng() * 6.28,
       color: pick(rng, rockColors)
     });
     if (s > 1.7) addCollider(x, z, 1.2 * s);
