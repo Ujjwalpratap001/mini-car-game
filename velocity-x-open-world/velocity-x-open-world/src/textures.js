@@ -5,6 +5,11 @@ import * as THREE from 'three';
 // (asphalt tile = 8 m, concrete = 4 m, grass = 6 m) and road ribbons emit
 // distance-based UVs so scale never drifts with road width.
 
+const _texCache = new Map();
+function memoTex(key, make) {
+  if (!_texCache.has(key)) _texCache.set(key, make());
+  return _texCache.get(key);
+}
 function rng(seed) {
   let s = seed >>> 0;
   return () => {
@@ -54,7 +59,7 @@ function blotches(ctx, size, rand, count, color, alpha, rMin, rMax) {
 }
 
 // ---------------- Asphalt (8 m tile) ----------------
-export function asphaltMaps() {
+function _asphaltMaps() {
   const rand = rng(7101);
   const map = canvasTex(1024, (ctx, S) => {
     ctx.fillStyle = '#484e57';
@@ -64,8 +69,8 @@ export function asphaltMaps() {
     blotches(ctx, S, rand, 18, '#454b53', 0.4, 70, 240);
     blotches(ctx, S, rand, 8, '#2c3138', 0.35, 40, 130);
     // Aggregate speckle
-    speckle(ctx, S, rand, 15000, ['#4a5058', '#525963', '#343942', '#454c55'], 0.6, 1.6, 0.55);
-    speckle(ctx, S, rand, 2200, ['#6d757f', '#7d858f'], 0.5, 1.1, 0.32);
+    speckle(ctx, S, rand, 8250, ['#4a5058', '#525963', '#343942', '#454c55'], 0.6, 1.6, 0.55);
+    speckle(ctx, S, rand, 1210, ['#6d757f', '#7d858f'], 0.5, 1.1, 0.32);
     // Tar seams / cracks
     ctx.strokeStyle = 'rgba(18,20,24,0.28)';
     for (let i = 0; i < 8; i++) {
@@ -94,20 +99,20 @@ export function asphaltMaps() {
     ctx.fillStyle = '#e8e8e8';
     ctx.fillRect(0, 0, S, S);
     blotches(ctx, S, rand, 30, '#b9b9b9', 0.6, 50, 200);
-    speckle(ctx, S, rand, 9000, ['#cfcfcf', '#f4f4f4', '#a8a8a8'], 0.6, 2, 0.8);
+    speckle(ctx, S, rand, 4950, ['#cfcfcf', '#f4f4f4', '#a8a8a8'], 0.6, 2, 0.8);
   }, { srgb: false });
   return { map, roughnessMap: rough, bumpMap: rough };
 }
 
 // ---------------- Concrete / paving (4 m tile) ----------------
-export function concreteMaps(base = '#b8b2a4', joint = 'rgba(70,66,58,0.55)') {
+function _concreteMaps(base = '#b8b2a4', joint = 'rgba(70,66,58,0.55)') {
   const rand = rng(4202);
   const map = canvasTex(512, (ctx, S) => {
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, S, S);
     blotches(ctx, S, rand, 20, '#9d9687', 0.4, 50, 190);
     blotches(ctx, S, rand, 12, '#cbc4b2', 0.4, 40, 150);
-    speckle(ctx, S, rand, 11000, ['#a39c8c', '#c4bda9', '#8f8878', '#d4cdbb'], 0.5, 1.6, 0.8);
+    speckle(ctx, S, rand, 6050, ['#a39c8c', '#c4bda9', '#8f8878', '#d4cdbb'], 0.5, 1.6, 0.8);
     // Expansion joints (1 m slabs)
     ctx.strokeStyle = joint;
     ctx.lineWidth = 3;
@@ -120,7 +125,7 @@ export function concreteMaps(base = '#b8b2a4', joint = 'rgba(70,66,58,0.55)') {
 }
 
 // ---------------- Grass (6 m tile) ----------------
-export function grassMaps({ stripes = false, base = '#5a7f3e' } = {}) {
+function _grassMaps({ stripes = false, base = '#5a7f3e' } = {}) {
   const rand = rng(stripes ? 9907 : 3303);
   const map = canvasTex(512, (ctx, S) => {
     ctx.fillStyle = base;
@@ -135,7 +140,7 @@ export function grassMaps({ stripes = false, base = '#5a7f3e' } = {}) {
     blotches(ctx, S, rand, 16, '#6d9448', 0.38, 40, 170);
     blotches(ctx, S, rand, 8, '#7a8a44', 0.35, 30, 110); // dry patches
     // Blade strokes
-    for (let i = 0; i < 15000; i++) {
+    for (let i = 0; i < 8000; i++) {
       const x = rand() * S;
       const y = rand() * S;
       ctx.strokeStyle = ['#54863c', '#679c46', '#3f7030', '#77aa50'][Math.floor(rand() * 4)];
@@ -152,42 +157,42 @@ export function grassMaps({ stripes = false, base = '#5a7f3e' } = {}) {
 }
 
 // Light neutral detail map multiplied over terrain vertex colours.
-export function terrainDetailMap() {
+function _terrainDetailMap() {
   const rand = rng(5150);
   const map = canvasTex(512, (ctx, S) => {
     ctx.fillStyle = '#d9dcd2';
     ctx.fillRect(0, 0, S, S);
     blotches(ctx, S, rand, 30, '#b9bfae', 0.5, 50, 210);
     blotches(ctx, S, rand, 20, '#eef0e6', 0.5, 40, 170);
-    speckle(ctx, S, rand, 16000, ['#c2c8b6', '#e4e7da', '#aeb69e', '#f2f3ea'], 0.6, 2.2, 0.8);
+    speckle(ctx, S, rand, 8800, ['#c2c8b6', '#e4e7da', '#aeb69e', '#f2f3ea'], 0.6, 2.2, 0.8);
   });
   map.repeat.set(260, 260);
   return map;
 }
 
 // ---------------- Dirt / gravel shoulder (4 m tile) ----------------
-export function dirtMaps() {
+function _dirtMaps() {
   const rand = rng(6104);
   const map = canvasTex(512, (ctx, S) => {
     ctx.fillStyle = '#8a7a5e';
     ctx.fillRect(0, 0, S, S);
     blotches(ctx, S, rand, 22, '#74644c', 0.5, 50, 200);
     blotches(ctx, S, rand, 14, '#9c8a68', 0.45, 40, 160);
-    speckle(ctx, S, rand, 14000, ['#77684f', '#9a8767', '#66573f', '#ab9878', '#5d5040'], 0.7, 2.6, 0.9);
-    speckle(ctx, S, rand, 900, ['#b3a284', '#c2b294'], 1.5, 4, 0.8); // stones
+    speckle(ctx, S, rand, 7700, ['#77684f', '#9a8767', '#66573f', '#ab9878', '#5d5040'], 0.7, 2.6, 0.9);
+    speckle(ctx, S, rand, 495, ['#b3a284', '#c2b294'], 1.5, 4, 0.8); // stones
   });
   return { map };
 }
 
 // ---------------- Roof membrane (6 m tile) ----------------
-export function roofMaps() {
+function _roofMaps() {
   const rand = rng(2205);
   const map = canvasTex(512, (ctx, S) => {
     ctx.fillStyle = '#6d7276';
     ctx.fillRect(0, 0, S, S);
     blotches(ctx, S, rand, 18, '#595f63', 0.5, 50, 200);
     blotches(ctx, S, rand, 10, '#7e8488', 0.4, 40, 150);
-    speckle(ctx, S, rand, 9000, ['#62686c', '#7a8084', '#52585c'], 0.6, 1.8, 0.8);
+    speckle(ctx, S, rand, 4950, ['#62686c', '#7a8084', '#52585c'], 0.6, 1.8, 0.8);
     ctx.strokeStyle = 'rgba(40,44,48,0.6)';
     ctx.lineWidth = 2;
     for (let i = 0; i <= 4; i++) {
@@ -198,7 +203,7 @@ export function roofMaps() {
 }
 
 // ---------------- Boundary wall (brick/stone courses) ----------------
-export function wallMaps() {
+function _wallMaps() {
   const rand = rng(8806);
   const map = canvasTex(512, (ctx, S) => {
     ctx.fillStyle = '#cbbfa4';
@@ -213,7 +218,7 @@ export function wallMaps() {
         ctx.fillRect(col * colW + off + 2, row * rowH + 2, colW - 4, rowH - 4);
       }
     }
-    speckle(ctx, S, rand, 7000, ['#b7a888', '#ddd0b4', '#a89878'], 0.6, 1.8, 0.7);
+    speckle(ctx, S, rand, 3850, ['#b7a888', '#ddd0b4', '#a89878'], 0.6, 1.8, 0.7);
     blotches(ctx, S, rand, 10, '#8a7c60', 0.35, 40, 140);
   });
   return { map };
@@ -222,7 +227,7 @@ export function wallMaps() {
 // ---------------- Facades ----------------
 // One module = 4 floors x 4 window bays (~14 m x 14.4 m). Variants differ in
 // wall tone, window size/rhythm, balcony slabs and ground-floor glazing.
-export function facadeTexture(variant = 'academic') {
+function _facadeTexture(variant = 'academic') {
   const rand = rng({ academic: 101, hostel: 202, mess: 303, city: 404, residence: 505 }[variant] || 101);
   const palettes = {
     academic: { wall: '#e7dfcf', band: '#c9bda6', frame: '#b3a78f', glass: '#2c4a5e' },
@@ -236,7 +241,7 @@ export function facadeTexture(variant = 'academic') {
     ctx.fillStyle = p.wall;
     ctx.fillRect(0, 0, S, S);
     // Weathering streaks + noise so walls are never flat
-    speckle(ctx, S, rand, 6000, ['rgba(120,110,90,0.5)', 'rgba(255,252,244,0.6)'], 0.6, 2, 0.35);
+    speckle(ctx, S, rand, 3300, ['rgba(120,110,90,0.5)', 'rgba(255,252,244,0.6)'], 0.6, 2, 0.35);
     blotches(ctx, S, rand, 10, 'rgba(110,100,80,0.55)', 0.25, 40, 150);
     const floors = 4;
     const bays = 4;
@@ -323,13 +328,13 @@ export function facadeTexture(variant = 'academic') {
 }
 
 // ---------------- Court surface ----------------
-export function courtMaps(color = '#3e6e8e') {
+function _courtMaps(color = '#3e6e8e') {
   const rand = rng(7707);
   const map = canvasTex(512, (ctx, S) => {
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, S, S);
     blotches(ctx, S, rand, 16, 'rgba(0,0,0,0.5)', 0.25, 50, 190);
-    speckle(ctx, S, rand, 9000, ['rgba(255,255,255,0.5)', 'rgba(0,0,0,0.5)'], 0.6, 1.8, 0.3);
+    speckle(ctx, S, rand, 4950, ['rgba(255,255,255,0.5)', 'rgba(0,0,0,0.5)'], 0.6, 1.8, 0.3);
   });
   return { map };
 }
@@ -361,3 +366,21 @@ export function contactShadowMaterial(opacity = 1) {
     polygonOffsetFactor: -3
   });
 }
+
+export function asphaltMaps(...args) { return memoTex('asphaltMaps:' + JSON.stringify(args), () => _asphaltMaps(...args)); }
+
+export function concreteMaps(...args) { return memoTex('concreteMaps:' + JSON.stringify(args), () => _concreteMaps(...args)); }
+
+export function grassMaps(...args) { return memoTex('grassMaps:' + JSON.stringify(args), () => _grassMaps(...args)); }
+
+export function terrainDetailMap(...args) { return memoTex('terrainDetailMap:' + JSON.stringify(args), () => _terrainDetailMap(...args)); }
+
+export function dirtMaps(...args) { return memoTex('dirtMaps:' + JSON.stringify(args), () => _dirtMaps(...args)); }
+
+export function roofMaps(...args) { return memoTex('roofMaps:' + JSON.stringify(args), () => _roofMaps(...args)); }
+
+export function wallMaps(...args) { return memoTex('wallMaps:' + JSON.stringify(args), () => _wallMaps(...args)); }
+
+export function facadeTexture(...args) { return memoTex('facadeTexture:' + JSON.stringify(args), () => _facadeTexture(...args)); }
+
+export function courtMaps(...args) { return memoTex('courtMaps:' + JSON.stringify(args), () => _courtMaps(...args)); }

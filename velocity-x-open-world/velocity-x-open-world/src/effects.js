@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Pooled driving effects: drift smoke, skid marks and nitro exhaust flames.
+// Pooled driving effects: tyre smoke, skid marks, off-road dust and exhaust haze.
 // Everything is pre-allocated and reused; nothing is created per frame.
 const SMOKE_COUNT = 220;
 const SKID_COUNT = 700;
@@ -53,27 +53,6 @@ export class DrivingEffects {
     scene.add(this.skids);
     this.dummy = new THREE.Object3D();
 
-    // Nitro flames: two additive cones positioned at the exhausts each frame.
-    this.flames = [];
-    const flameMat = new THREE.MeshBasicMaterial({
-      color: 0x53c8ff, transparent: true, opacity: 0.85,
-      blending: THREE.AdditiveBlending, depthWrite: false
-    });
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xeaf7ff, transparent: true, opacity: 0.9,
-      blending: THREE.AdditiveBlending, depthWrite: false
-    });
-    for (let i = 0; i < 2; i++) {
-      const group = new THREE.Group();
-      const outer = new THREE.Mesh(new THREE.ConeGeometry(0.17, 1.5, 12).rotateX(-Math.PI / 2), flameMat);
-      const core = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.95, 10).rotateX(-Math.PI / 2), coreMat);
-      outer.position.z = -0.75;
-      core.position.z = -0.48;
-      group.add(outer, core);
-      group.visible = false;
-      scene.add(group);
-      this.flames.push(group);
-    }
     this.time = 0;
   }
 
@@ -148,15 +127,13 @@ export class DrivingEffects {
       p.sprite.material.opacity = Math.min(p.sprite.material.opacity, (p.life / p.maxLife) * 0.55);
     }
 
-    const flameOn = v.nitroActive;
-    this.flames.forEach((flame, i) => {
-      flame.visible = flameOn;
-      if (!flameOn) return;
-      const [x, y, z] = toWorld(exhaustOffsets[i % exhaustOffsets.length]);
-      flame.position.set(x, y, z);
-      flame.rotation.y = v.yaw;
-      const flicker = 0.85 + Math.sin(this.time * 55 + i * 2.1) * 0.18 + Math.random() * 0.12;
-      flame.scale.set(1, 1, flicker * (0.8 + Math.min(1, v.speed / 70) * 0.7));
-    });
+    // Dust kicked up off-road, and a soft exhaust haze under hard throttle
+    if (!v.onRoad && v.speed > 7 && this.smokeTimer <= 0) {
+      this.smokeTimer = 0.05;
+      for (const side of [-0.85, 0.85]) {
+        const [x, y, z] = toWorld([side, 0.2, -1.5]);
+        this.spawnSmoke(x, y, z, 0.55);
+      }
+    }
   }
 }

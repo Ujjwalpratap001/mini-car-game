@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * Procedural Land Rover Defender 110-style utility vehicle.
+ * Procedural TRAILMASTER 110 off-road utility vehicle (original design).
  *
  * Local axes: +Y up, +Z forward, +X vehicle-right.
  * Units: metres. Root origin: ground plane, midway between the two axles.
@@ -23,7 +23,7 @@ export const DEFENDER_SPEC = Object.freeze({
   origin: 'Ground plane at the midpoint between the front and rear axle centres; +Z forward.'
 });
 
-export function buildDefender() {
+export function buildDefender(colorHex = 0x6e7478) {
   const root = new THREE.Group();
   root.name = 'Defender_110_Root';
 
@@ -36,7 +36,7 @@ export function buildDefender() {
   tilt.add(chassis);
 
   const paint = new THREE.MeshPhysicalMaterial({
-    color: 0x6e7478,
+    color: colorHex,
     metalness: 0.12,
     roughness: 0.42,
     clearcoat: 0.55,

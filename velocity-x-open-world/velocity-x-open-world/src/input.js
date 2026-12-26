@@ -1,25 +1,24 @@
-// Keyboard and touch input. Keys are read with e.code so they work on any keyboard layout.
+// Keyboard and touch input. Keys are read with e.code so they work on any layout.
 const BLOCKED = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+const ACTION_KEYS = {
+  KeyC: 'camera', KeyR: 'reset', Escape: 'pause', KeyM: 'map', KeyG: 'garage',
+  KeyL: 'headlights', KeyH: 'horn', KeyT: 'time', KeyP: 'photo'
+};
 
 export function createInput() {
   const keys = new Set();
-  const touch = { left: false, right: false, gas: false, brake: false, hb: false, nitro: false };
-  let camReq = 0;
-  let resetReq = false;
-  let pauseReq = false;
+  const touch = { left: false, right: false, gas: false, brake: false, hb: false };
+  const actions = [];
 
   window.addEventListener('keydown', (e) => {
     if (BLOCKED.includes(e.code)) e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);
-    if (e.code === 'KeyC') camReq++;
-    if (e.code === 'KeyR') resetReq = true;
-    if (e.code === 'Escape') pauseReq = true;
+    if (ACTION_KEYS[e.code]) actions.push(ACTION_KEYS[e.code]);
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => clear());
 
-  // Touch buttons: data-touch="left|right|gas|brake|hb|nitro"
   document.querySelectorAll('[data-touch]').forEach((el) => {
     const name = el.dataset.touch;
     const down = (e) => {
@@ -54,32 +53,24 @@ export function createInput() {
 
   return {
     read() {
+      // Analog-ish steering from keys: full lock is smoothed in physics.
       return {
         throttle: isDown('KeyW', 'ArrowUp') || touch.gas ? 1 : 0,
         brake: isDown('KeyS', 'ArrowDown') || touch.brake ? 1 : 0,
         steer:
           (isDown('KeyD', 'ArrowRight') || touch.right ? 1 : 0) -
           (isDown('KeyA', 'ArrowLeft') || touch.left ? 1 : 0),
-        handbrake: isDown('Space') || touch.hb,
-        nitro: isDown('ShiftLeft', 'ShiftRight') || touch.nitro
+        handbrake: isDown('Space') || touch.hb
       };
     },
-    // Number of camera presses since the last frame (so fast double-taps both count)
-    takeCamera() {
-      const v = camReq;
-      camReq = 0;
-      return v;
+    takeActions() {
+      const out = actions.splice(0, actions.length);
+      return out;
     },
-    takeReset() {
-      const v = resetReq;
-      resetReq = false;
-      return v;
-    },
-    takePause() {
-      const v = pauseReq;
-      pauseReq = false;
-      return v;
-    },
+    // Backwards-compatible helpers
+    takeCamera() { return 0; },
+    takeReset() { return false; },
+    takePause() { return false; },
     clear
   };
 }

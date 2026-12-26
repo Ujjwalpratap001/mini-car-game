@@ -81,6 +81,31 @@ const ROUTE_DEFS = [
     halfWidth: 6,
     centerLine: true
   },
+  {
+    name: 'PALM AVENUE',
+    pts: [[-700, 470], [-705, 525], [-620, 545], [-520, 545], [-435, 525], [-420, 470]],
+    halfWidth: 6,
+    centerLine: true
+  },
+  {
+    name: 'VILLAGE LANE',
+    pts: [[-720, 160], [-645, 172], [-575, 185], [-505, 238], [-458, 288], [-420, 330]],
+    halfWidth: 4.2,
+    centerLine: false,
+    surface: 'dirt'
+  },
+  {
+    name: 'LAKEVIEW DRIVE',
+    pts: [[-240, -10], [-168, 92], [-98, 202], [-82, 328], [-162, 405], [-260, 420]],
+    halfWidth: 5,
+    centerLine: true
+  },
+  {
+    name: 'SUMMIT ROAD',
+    pts: [[430, 640], [518, 692], [618, 662], [682, 592], [642, 518], [560, 520]],
+    halfWidth: 4.6,
+    centerLine: true
+  },
   ...CAMPUS_ROUTE_DEFS
 ];
 
@@ -157,7 +182,8 @@ function buildNetwork() {
     routes.push({
       name: def.name, start, count: m, closed: def.closed,
       halfWidth: def.halfWidth ?? ROAD_HALF,
-      centerLine: def.centerLine !== false
+      centerLine: def.centerLine !== false,
+      surface: def.surface || 'asphalt'
     });
   });
 }
@@ -294,13 +320,14 @@ export function getRoutes() {
 }
 
 // Ribbon mesh between two lateral offsets along every route
-export function buildRibbon(offA, offB, lift) {
+export function buildRibbon(offA, offB, lift, surfaceFilter = null, opts = {}) {
   const pos = [];
   const uv = [];
   const idx = [];
   let base = 0;
 
   for (const r of routes) {
+    if (surfaceFilter && (r.surface || 'asphalt') !== surfaceFilter) continue;
     const total = r.closed ? r.count + 1 : r.count;
     const start = base;
     const widthScale = (r.halfWidth ?? ROAD_HALF) / ROAD_HALF;
@@ -308,10 +335,17 @@ export function buildRibbon(offA, offB, lift) {
       const s = samples[r.start + (k % r.count)];
       const nx = -s.tz;
       const nz = s.tx;
-      pos.push(
-        s.x + nx * offA * widthScale, s.y + lift, s.z + nz * offA * widthScale,
-        s.x + nx * offB * widthScale, s.y + lift, s.z + nz * offB * widthScale
-      );
+      const vxA = s.x + nx * offA * widthScale;
+      const vzA = s.z + nz * offA * widthScale;
+      const vxB = s.x + nx * offB * widthScale;
+      const vzB = s.z + nz * offB * widthScale;
+      // Outer edges can hug the terrain so shoulders/skirts never float
+      // as slabs over steep slopes (bridges keep deck height).
+      const yA = opts.terrainEdge && Math.abs(offA) > ROAD_HALF && !s.bridge
+        ? Math.min(s.y + lift, rawHeight(vxA, vzA) + (opts.edgeLift ?? 0.12)) : s.y + lift;
+      const yB = opts.terrainEdge && Math.abs(offB) > ROAD_HALF && !s.bridge
+        ? Math.min(s.y + lift, rawHeight(vxB, vzB) + (opts.edgeLift ?? 0.12)) : s.y + lift;
+      pos.push(vxA, yA, vzA, vxB, yB, vzB);
       // World-scale UVs: u across the road in metres/8, v along arc length/8
       // so an 8 m asphalt tile keeps its size on every road width.
       uv.push(offA * widthScale / 8, (k * SAMPLE_SPACING) / 8,
@@ -328,9 +362,13 @@ export function buildRibbon(offA, offB, lift) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  const normals = new Float32Array(vertexCount * 3);
-  for (let i = 0; i < vertexCount; i++) normals[i * 3 + 1] = 1;
-  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  if (opts.terrainEdge) {
+    geo.computeVertexNormals();
+  } else {
+    const normals = new Float32Array(vertexCount * 3);
+    for (let i = 0; i < vertexCount; i++) normals[i * 3 + 1] = 1;
+    geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  }
   geo.setIndex(idx);
   return geo;
 }

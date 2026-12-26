@@ -50,7 +50,7 @@ function buildCity(scene) {
       spots.push([-665 + gx * 52, 375 + gz * 42]);
     }
   }
-  spots.push([-735, 380], [-735, 450], [-385, 380], [-385, 450], [-560, 545], [-650, 545], [-470, 545]);
+  spots.push([-735, 380], [-735, 450], [-385, 380], [-385, 450]);
 
   spots.forEach(([x, z], i) => {
     const w = 22 + random() * 16;
@@ -258,7 +258,7 @@ function buildCableStayedBridge(scene) {
 }
 
 function buildGuardrailsAndLights(scene) {
-  const fastRoutes = ['HIGHWAY RING', 'DELHI ROAD', 'COASTAL HIGHWAY', 'LAKESIDE BRIDGE', 'AGRA-DELHI ROAD (NH-19)'];
+  const fastRoutes = ['HIGHWAY RING', 'DELHI ROAD', 'COASTAL HIGHWAY', 'LAKESIDE BRIDGE', 'AGRA-DELHI ROAD (NH-19)', 'MOUNTAIN PASS', 'SUMMIT ROAD'];
   const postPositions = [];
   const railSegments = [];
   const lampPositions = [];
@@ -298,12 +298,12 @@ function buildGuardrailsAndLights(scene) {
 
   const dummy = new THREE.Object3D();
   const posts = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.16, 0.8, 0.16),
+    new THREE.BoxGeometry(0.16, 1.7, 0.16),
     new THREE.MeshStandardMaterial({ color: 0x9aa4ae, metalness: 0.6, roughness: 0.4 }),
     Math.max(1, postPositions.length)
   );
   postPositions.forEach(([x, y, z], i) => {
-    dummy.position.set(x, y + 0.55, z);
+    dummy.position.set(x, y + 0.35, z);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();

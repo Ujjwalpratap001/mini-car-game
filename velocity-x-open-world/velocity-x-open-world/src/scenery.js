@@ -151,8 +151,9 @@ export function buildScenery(scene) {
 
   const pineTrunk = new THREE.CylinderGeometry(0.22, 0.3, 3.4, 6).translate(0, 1.7, 0);
   const pineFoliage = mergeAll([
-    new THREE.ConeGeometry(2.6, 5.4, 8).translate(0, 4.7, 0),
-    new THREE.ConeGeometry(1.8, 4.2, 8).translate(0, 7.1, 0)
+    new THREE.ConeGeometry(2.7, 4.6, 9).translate(0, 4.2, 0),
+    new THREE.ConeGeometry(2.05, 4.0, 9).translate(0, 6.2, 0),
+    new THREE.ConeGeometry(1.3, 3.2, 8).translate(0, 8.2, 0)
   ]);
   const roundTrunk = new THREE.CylinderGeometry(0.24, 0.32, 3, 6).translate(0, 1.5, 0);
   const roundBlob = (r, x, y, z) => {
@@ -172,7 +173,7 @@ export function buildScenery(scene) {
   const rounds = [];
   const trees = [];
 
-  for (let i = 0; i < 22000 && pines.length + rounds.length < 3600; i++) {
+  for (let i = 0; i < 22000 && pines.length + rounds.length < 2400; i++) {
     const x = (rng() * 2 - 1) * HALF_WORLD * 0.96;
     const z = (rng() * 2 - 1) * HALF_WORLD * 0.96;
     if (inCampusBounds(x, z)) continue;
@@ -197,7 +198,7 @@ export function buildScenery(scene) {
 
   // ---------- Bushes and flowers along the roadside ----------
   const bushes = [];
-  for (let i = 0; i < 1600 && bushes.length < 1400; i++) {
+  for (let i = 0; i < 1600 && bushes.length < 900; i++) {
     const s = samples[Math.floor(rng() * samples.length)];
     if (s.bridge) continue;
     const side = rng() < 0.5 ? 1 : -1;
@@ -220,7 +221,7 @@ export function buildScenery(scene) {
 
   const flowers = [];
   const flowerColors = [0xfff06a, 0xff7fb3, 0xffffff, 0xb49cff, 0xff9b4a];
-  for (let i = 0; i < 1400 && flowers.length < 900; i++) {
+  for (let i = 0; i < 1400 && flowers.length < 500; i++) {
     const s = samples[Math.floor(rng() * samples.length)];
     if (s.bridge) continue;
     const side = rng() < 0.5 ? 1 : -1;

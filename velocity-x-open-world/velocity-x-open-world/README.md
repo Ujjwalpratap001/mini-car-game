@@ -7,38 +7,39 @@ cable-stayed bridge and Velocity City in the same open world.
 
 ## Features
 
-- **Extended world** — 4 km × 4 km driving area with mountains, rolling hills, four lakes and snowy peaks.
-- **Delhi Road** — a roughly 1.65 km connector from the original Highway Ring to the GLA University entrance.
-- **GLA University campus** — Main Gate, boundary wall, footpaths, streetlights, parking with
-  parked cars, and 50 named buildings/landmarks: Academic Blocks 1–12, GLA ITM, IBM,
-  Polytechnic, hostels (CV Ramayan, BK, Godavari, BI, I&J, Boys Wings, G Block, Girls),
-  messes (C, E&F, G&H, Wing's), canteens, Hindu Temple, Staff Residences and Guest House.
-  Grounds include KC, Ninad, Cricket (with pitch), Football, Basketball, Handball,
-  Children, Lawn Tennis and a helipad.
-- **68 mapped routes** — the original open-world routes, Delhi Road, Coastal Highway,
-  City Loop/Link and the GLA campus network (GLA Road, GLNA Road, G Block Road,
-  Wings Path and the OSM campus streets).
-- **Velocity City + cable-stayed bridge** — city towers with lit windows, guardrails and
-  highway lighting on the fast roads, and a cable-stayed bridge over the lake crossing.
-- **Nitro + drift scoring** — Shift (or the mobile NITRO button) for boost with exhaust
-  flames, a HUD nitro meter, drift smoke, skid marks and a combo drift score.
-- **Car tuning** — Settings sliders for acceleration, top speed, steering, drift,
-  suspension, brakes and nitro strength; saved in the browser and applied live.
-- **Scenery** — pine and round trees, bushes, flowers, rocks, houses along the roads, drifting clouds, sky gradient and sun shadows.
-- **Five driveable vehicles** — Azure GT, Crimson R, Solar Yellow, Arctic White and the new default Defender 110 utility build.
-- **Driving model** — acceleration, braking, reverse, speed-sensitive steering, handbrake drift,
-  automatic gears with RPM, collisions with trees, rocks and houses, and water that blocks the car.
-- **Cameras** — chase, close and cockpit views (press **C**). Speed widens the field of view.
-- **HUD** — digital KM/H speedometer, gear, RPM bar, nitro meter, drift score, camera mode, time, distance, top speed, current route name and a live mini-map with GLA landmark labels.
-- **Menus** — main menu, car selection, controls guide, credits, pause menu and graphics settings.
-- **Graphics presets** — Low, Medium and High (shadow quality and resolution). Settings are saved in the browser.
-- **Mobile** — on-screen steering, gas, brake, handbrake, nitro and camera controls.
+- **Free-roam only** — no races, countdowns, positions or leaderboards. Explore, drive, discover.
+- **Six premium cars** — AURELION GT-S (sports), ZEPHYR S9 (supercar, butterfly doors),
+  ROADHAWK 440 (muscle), MERIDIAN GRAND (modern SUV), SOVEREIGN L (premium sedan) and
+  TRAILMASTER 110 (off-road SUV). Each has its own model, handling, top speed, braking and
+  procedural engine sound. Switch anytime from the garage (G), with 3D turntable preview,
+  paint swatches and spec bars; your car and paint are saved.
+- **One connected world** — the GLA University campus (50 named landmarks, grounds, Main Gate)
+  on Delhi Road, Velocity City with traffic lights, palm-lined residential Palm Avenue,
+  highway ring + coastal highway, cable-stayed Lakeside Bridge, Braj Village with fields and
+  dirt Village Lane, Mirror Lake pier, forest trail, mountain pass and Summit Viewpoint,
+  Highway Fuel & Café petrol station, city parking and autumn groves. Place-discovery toasts
+  and a full world map with waypoints (M) guide exploration.
+- **Living world** — left-hand AI traffic (sedans, SUVs, auto-rickshaws) that brakes for you
+  and obeys city traffic lights, plus pedestrians on campus, city, village and lake paths.
+- **Day/night cycle** — Day, Sunset, Night or a smooth 7-minute Cycle; stars, streetlights,
+  lit windows, auto headlights with a real light beam (L for manual), and optional rain with
+  wet-road grip.
+- **Believable driving** — per-car engine/brake/grip/steering, weight transfer pitch & roll,
+  suspension bob, slope gravity, surface grip (asphalt/dirt/grass/wet), handbrake slides,
+  collisions, automatic gears with RPM, off-road dust, tyre smoke and skid marks.
+- **Procedural audio** — WebAudio engine (unique voice per car), engine-start, horn (H),
+  tyre/wind/rain/ambience and collision thuds. No audio files.
+- **Cameras & photo mode** — chase, close and cockpit (C); P hides the HUD for photos.
+- **HUD** — circular minimap with waypoint, compass, place/car/distance readout,
+  speedometer with gear + RPM, and touch controls on mobile.
+- **Graphics presets** — Low / Medium / High / Ultra (resolution, shadows, traffic and
+  pedestrian density), audio volume/mute, tuning sliders; all saved in the browser.
 
-## Default vehicle — Defender 110
+## TRAILMASTER 110 (off-road SUV) model notes
 
-The game now starts with a procedural, clay/gunmetal-grey Defender 110-style utility build.
-It is generated directly with Three.js geometry, so no third-party model file is required.
-The four sports cars remain selectable in the garage.
+The off-road SUV is a procedural utility build generated directly with Three.js geometry,
+so no third-party model file is required. The other five cars are likewise procedural
+(see `src/car.js`).
 
 | Specification | Value |
 |---|---:|
@@ -70,9 +71,14 @@ full rigid-body, raycast-wheel or anti-roll simulation.
 | S / ↓ | Brake / reverse |
 | A / ← | Steer left |
 | D / → | Steer right |
-| Space | Handbrake / drift |
-| Shift | Nitro boost |
+| Space | Handbrake (slide) |
 | C | Change camera (chase → close → cockpit) |
+| G | Garage (switch car / paint) |
+| M | World map & waypoints |
+| L | Headlights auto/on/off |
+| H | Horn |
+| T | Time of day |
+| P | Photo mode (hide HUD) |
 | R | Reset car to the nearest road |
 | Esc | Pause / resume |
 
@@ -106,7 +112,7 @@ src/
   roads.js          road network, Delhi Road, campus routes, bridges and reset points
   campus.js         GLA buildings, gate, grounds, parking, wall, footpaths, trees, signs
   expansion.js      Velocity City, cable-stayed bridge, guardrails, highway lights
-  effects.js        pooled drift smoke, skid marks and nitro exhaust flames
+  effects.js        pooled tyre smoke, skid marks and off-road dust
   world.js          terrain mesh, roads, water, sky, clouds
   scenery.js        trees, bushes, flowers, rocks, houses and collision grid
 data/
@@ -162,13 +168,13 @@ the GitHub Actions test/build workflow; asset paths are relative
 
 ## Known limitations
 
-- No AI traffic, checkpoints, time trials or race mode yet. The game is free-roam.
-- Rivers are not included. Water is currently lakes only.
-- No sound effects or engine audio.
-- Trees and rocks can be collided with, but the world has no guard rails on land, so you can drive
-  off-road across grass. Off-road is slower.
-- Junctions where two routes cross are simple overlaps rather than designed intersections.
+- This is a procedural browser game, not an AAA title: no photogrammetry, ray tracing,
+  licensed cars or soft-body deformation. The target is a polished, smooth free-roam
+  experience on desktop and phones (iPhone 14 class) via GitHub Pages.
+- Rivers are not included; water is lakes only. Junctions are simple overlaps rather
+  than fully modelled intersections.
 - Campus accuracy limits are listed under "GLA campus map: sources, scale and accuracy" above.
+- Design/research notes: `docs/TRANSFORM-RESEARCH.md`.
 
 ## Licence
 

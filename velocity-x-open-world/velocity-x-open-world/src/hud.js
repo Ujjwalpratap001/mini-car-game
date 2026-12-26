@@ -1,11 +1,14 @@
 import { getRoutes, getSamples, nearestRoad } from './roads.js';
 import { LAKES, MOUNTAINS } from './terrain.js';
-import { HALF_WORLD, WORLD_SIZE, GLA_CAMPUS_ORIGIN } from './config.js';
+import { HALF_WORLD, WORLD_SIZE, GLA_CAMPUS_ORIGIN, PLACES } from './config.js';
 import CAMPUS_MAP from '../data/gla-campus.js';
 
 const $ = (id) => document.getElementById(id);
-const MAP_PX = 1000;                  // resolution of the full-world map
-const PX_PER_M = MAP_PX / WORLD_SIZE; // 0.25 px per metre
+// Full map is cropped to the inhabited world so roads/labels stay readable
+const MAP_BOUNDS = { minX: -1180, maxX: 1880, minZ: -1180, maxZ: 1180 };
+const MAP_PX = 1224;
+const MAP_PX_H = 944;
+const PX_PER_M = MAP_PX / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX);
 const VIEW_M = 320;                   // metres shown in the minimap
 const GLA_TARGET = {
   x: GLA_CAMPUS_ORIGIN.x + (CAMPUS_MAP.spawn.point_px[0] - CAMPUS_MAP.frame.origin_px[0]) * CAMPUS_MAP.frame.metres_per_px,
@@ -20,12 +23,12 @@ function formatDistance(metres) {
 function buildMapBackground() {
   const c = document.createElement('canvas');
   c.width = MAP_PX;
-  c.height = MAP_PX;
+  c.height = MAP_PX_H;
   const g = c.getContext('2d');
-  const toPx = (x, z) => [(x + HALF_WORLD) * PX_PER_M, (z + HALF_WORLD) * PX_PER_M];
+  const toPx = (x, z) => [(x - MAP_BOUNDS.minX) * PX_PER_M, (z - MAP_BOUNDS.minZ) * PX_PER_M];
 
   g.fillStyle = '#2e5630';
-  g.fillRect(0, 0, MAP_PX, MAP_PX);
+  g.fillRect(0, 0, MAP_PX, MAP_PX_H);
   // Campus lawn + grounds so GLA reads as a place, not just road lines
   g.fillStyle = '#3d6e3a';
   {
@@ -122,6 +125,21 @@ function buildMapBackground() {
     g.fill();
     g.stroke();
   }
+  // Discoverable places
+  for (const place of PLACES) {
+    const [px, py] = toPx(place.x, place.z);
+    g.fillStyle = '#ffffff';
+    g.strokeStyle = '#b8860b';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(px, py, 6, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.fillStyle = 'rgba(255,244,207,0.95)';
+    g.font = '800 13px Inter, Arial, sans-serif';
+    g.textAlign = 'center';
+    g.fillText(place.name.toUpperCase(), px, py - 11);
+  }
   return c;
 }
 
@@ -137,13 +155,11 @@ export class Hud {
     this.gearEl = $('gear');
     this.rpmEl = $('rpm');
     this.rpmFill = $('rpmFill');
-    this.timeEl = $('statTime');
     this.distEl = $('statDist');
-    this.topEl = $('statTop');
+    this.placeEl = $('statPlace');
+    this.carEl = $('statCar');
     this.routeEl = $('routeName');
-    this.nitroFill = $('nitroFill');
-    this.nitroWrap = $('nitroWrap');
-    this.driftEl = $('driftScore');
+    this.compassEl = $('compass');
     this.cameraEl = $('cameraMode');
     this.mapRoadEl = $('mapRoadName');
     this.mapTargetEl = $('mapTargetDistance');
@@ -152,6 +168,7 @@ export class Hud {
     this.bg = buildMapBackground();
     this.frame = 0;
     this.lastRouteName = '';
+    this.waypoint = PLACES[0];
   }
 
   setMinimap(on) {
@@ -159,29 +176,24 @@ export class Hud {
   }
 
   update(v, stats) {
-    this.speedEl.textContent = String(Math.round(v.speed * 3.6)).padStart(3, '0');
-    this.gearEl.textContent = v.gear === -1 ? 'R' : v.gear === 0 ? 'N' : String(v.gear);
-    this.rpmEl.textContent = String(Math.round(v.rpm));
+    const speedTxt = String(Math.round(v.speed * 3.6)).padStart(3, '0');
+    if (speedTxt !== this._speedTxt) { this.speedEl.textContent = speedTxt; this._speedTxt = speedTxt; }
+    const gearTxt = v.gear === -1 ? 'R' : v.gear === 0 ? 'N' : String(v.gear);
+    if (gearTxt !== this._gearTxt) { this.gearEl.textContent = gearTxt; this._gearTxt = gearTxt; }
+    const rpmTxt = String(Math.round(v.rpm / 10) * 10);
+    if (rpmTxt !== this._rpmTxt) { this.rpmEl.textContent = rpmTxt; this._rpmTxt = rpmTxt; }
     const pct = Math.min(100, Math.max(0, ((v.rpm - 900) / 6100) * 100));
     this.rpmFill.style.width = `${pct}%`;
     this.rpmFill.classList.toggle('redline', v.rpm > 6700);
 
-    if (this.nitroFill) {
-      this.nitroFill.style.width = `${Math.round((v.nitro ?? 0) * 100)}%`;
-      this.nitroWrap.classList.toggle('active', !!v.nitroActive);
-    }
-    if (this.driftEl) {
-      const chain = Math.round(v.driftChain || 0);
-      this.driftEl.textContent = v.drifting
-        ? `DRIFT +${chain}  ×${(1 + (v.driftCombo || 0)).toFixed(1)}`
-        : `DRIFT ${Math.round(v.driftScore || 0)}`;
-      this.driftEl.classList.toggle('live', !!v.drifting);
-    }
     if (this.cameraEl && stats.camera) this.cameraEl.textContent = stats.camera;
-
-    this.timeEl.textContent = formatTime(stats.time);
-    this.distEl.textContent = `${(stats.dist / 1000).toFixed(2)} km`;
-    this.topEl.textContent = `${Math.round(stats.top)} km/h`;
+    if (this.distEl) this.distEl.textContent = `${(stats.dist / 1000).toFixed(2)} km`;
+    if (this.carEl && stats.carName) this.carEl.textContent = stats.carName;
+    if (this.compassEl) {
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      const heading = ((Math.atan2(Math.sin(v.yaw), -Math.cos(v.yaw)) * 180 / Math.PI) + 360) % 360;
+      this.compassEl.textContent = dirs[Math.round(heading / 45) % 8];
+    }
 
     this.frame++;
     if (this.frame % 10 === 0) {
@@ -195,17 +207,28 @@ export class Hud {
         this.mapRoadEl.textContent = name;
         this.lastRouteName = name;
       }
-      const distanceToGla = Math.hypot(GLA_TARGET.x - v.x, GLA_TARGET.z - v.z);
-      this.mapTargetEl.textContent = `GLA → ${formatDistance(distanceToGla)}`;
+      const wp = this.waypoint || GLA_TARGET;
+      const distanceToWp = Math.hypot(wp.x - v.x, wp.z - v.z);
+      this.mapTargetEl.textContent = `${(wp.name || 'GLA').toUpperCase()} → ${formatDistance(distanceToWp)}`;
+      if (this.placeEl) {
+        let nearest = PLACES[0];
+        let best = Infinity;
+        for (const place of PLACES) {
+          const d = Math.hypot(place.x - v.x, place.z - v.z);
+          if (d < best) { best = d; nearest = place; }
+        }
+        this.placeEl.textContent = best < 260 ? nearest.name : 'Open World';
+      }
     }
 
-    this.drawMap(v);
+    if (this.frame % 3 === 0) this.drawMap(v); // ~20 Hz is plenty for a minimap
   }
 
   drawTargetDirection(v, width, height) {
     const g = this.ctx;
-    const dx = GLA_TARGET.x - v.x;
-    const dz = GLA_TARGET.z - v.z;
+    const wp = this.waypoint || GLA_TARGET;
+    const dx = wp.x - v.x;
+    const dz = wp.z - v.z;
     const mapScale = width / VIEW_M;
     const offsetX = dx * mapScale;
     const offsetY = dz * mapScale;
@@ -250,7 +273,7 @@ export class Hud {
     g.font = '800 10px Inter, Arial, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('GLA', labelX + labelWidth / 2, labelY + labelHeight / 2);
+    g.fillText((wp.icon || '◆'), labelX + labelWidth / 2, labelY + labelHeight / 2);
   }
 
   drawMap(v) {
@@ -259,10 +282,10 @@ export class Hud {
     const W = c.width;
     const H = c.height;
     const src = VIEW_M * PX_PER_M;
-    const cx = (v.x + HALF_WORLD) * PX_PER_M;
-    const cy = (v.z + HALF_WORLD) * PX_PER_M;
+    const cx = (v.x - MAP_BOUNDS.minX) * PX_PER_M;
+    const cy = (v.z - MAP_BOUNDS.minZ) * PX_PER_M;
     const sx = Math.min(Math.max(cx - src / 2, 0), MAP_PX - src);
-    const sy = Math.min(Math.max(cy - src / 2, 0), MAP_PX - src);
+    const sy = Math.min(Math.max(cy - src / 2, 0), MAP_PX_H - src);
 
     g.clearRect(0, 0, W, H);
     g.drawImage(this.bg, sx, sy, src, src, 0, 0, W, H);
@@ -274,8 +297,8 @@ export class Hud {
       const lx = GLA_CAMPUS_ORIGIN.x + label.point[0];
       const lz = GLA_CAMPUS_ORIGIN.z + label.point[1];
       if (Math.abs(lx - v.x) > VIEW_M / 2 || Math.abs(lz - v.z) > VIEW_M / 2) continue;
-      const mx = ((lx + HALF_WORLD) * PX_PER_M - sx) / src * W;
-      const my = ((lz + HALF_WORLD) * PX_PER_M - sy) / src * H;
+      const mx = ((lx - MAP_BOUNDS.minX) * PX_PER_M - sx) / src * W;
+      const my = ((lz - MAP_BOUNDS.minZ) * PX_PER_M - sy) / src * H;
       g.fillStyle = '#ffd166';
       g.beginPath();
       g.arc(mx, my, 2.4, 0, Math.PI * 2);
@@ -296,6 +319,43 @@ export class Hud {
     g.moveTo(0, 13);
     g.lineTo(-8, -9);
     g.lineTo(8, -9);
+    g.closePath();
+    g.fillStyle = '#54a8ff';
+    g.fill();
+    g.lineWidth = 2.5;
+    g.strokeStyle = '#ffffff';
+    g.stroke();
+    g.restore();
+  }
+
+  setWaypoint(place) {
+    this.waypoint = place;
+  }
+
+  // Full-screen map: whole world background + player + waypoint ring
+  drawFullMap(canvas, v) {
+    const g = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    g.clearRect(0, 0, W, H);
+    g.drawImage(this.bg, 0, 0, W, H);
+    const toPx = (x, z) => [((x - MAP_BOUNDS.minX) / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX)) * W, ((z - MAP_BOUNDS.minZ) / (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ)) * H];
+    if (this.waypoint) {
+      const [wx, wy] = toPx(this.waypoint.x, this.waypoint.z);
+      g.strokeStyle = '#f2c230';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(wx, wy, 16 + Math.sin(performance.now() * 0.005) * 3, 0, Math.PI * 2);
+      g.stroke();
+    }
+    const [px, py] = toPx(v.x, v.z);
+    g.save();
+    g.translate(px, py);
+    g.rotate(-v.yaw);
+    g.beginPath();
+    g.moveTo(0, 15);
+    g.lineTo(-9, -11);
+    g.lineTo(9, -11);
     g.closePath();
     g.fillStyle = '#54a8ff';
     g.fill();

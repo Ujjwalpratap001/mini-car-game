@@ -4,6 +4,8 @@ import { groundHeight, getSamples, getRoutes, buildRibbon } from './roads.js';
 import { buildScenery } from './scenery.js';
 import { buildCampus } from './campus.js';
 import { buildExpansion } from './expansion.js';
+import { buildPlaces } from './places.js';
+import { buildLivingWorld } from './traffic.js';
 import { makeNoise } from './noise.js';
 import { asphaltMaps, concreteMaps, dirtMaps, terrainDetailMap } from './textures.js';
 
@@ -14,19 +16,19 @@ export const TIME_OF_DAY = {
     label: 'DAY', skyTop: 0x2f6fd0, skyMid: 0x7fb2e5, horizon: 0xdcebf2,
     sun: 0xfff2dc, sunIntensity: 3.4, hemiSky: 0xcfe6ff, hemiGround: 0x5d6b45,
     hemiIntensity: 0.95, exposure: 1.08, envIntensity: 0.6, fog: 0xdcebf2,
-    cloud: 0xffffff, sunDir: [-0.45, 0.85, -0.3]
+    cloud: 0xffffff, sunDir: [-0.45, 0.85, -0.3], stars: 0, darkness: 0
   },
   sunset: {
     label: 'SUNSET', skyTop: 0x3a5fa8, skyMid: 0x8fa8cf, horizon: 0xf6c98b,
     sun: 0xffc98a, sunIntensity: 3.1, hemiSky: 0xbdd4f2, hemiGround: 0x5a5c3e,
     hemiIntensity: 0.8, exposure: 1.14, envIntensity: 0.55, fog: 0xf0c795,
-    cloud: 0xffe9d2, sunDir: [-0.72, 0.42, -0.4]
+    cloud: 0xffe9d2, sunDir: [-0.72, 0.42, -0.4], stars: 0.12, darkness: 0.35
   },
   night: {
     label: 'NIGHT', skyTop: 0x060d24, skyMid: 0x12264a, horizon: 0x2c3e5e,
     sun: 0x9db8e8, sunIntensity: 0.55, hemiSky: 0x33456e, hemiGround: 0x1c2418,
     hemiIntensity: 0.5, exposure: 1.0, envIntensity: 0.3, fog: 0x1a2947,
-    cloud: 0x5a6c8c, sunDir: [0.4, 0.7, 0.35]
+    cloud: 0x5a6c8c, sunDir: [0.4, 0.7, 0.35], stars: 0.95, darkness: 1
   }
 };
 const SKY_TOP = TIME_OF_DAY.sunset.skyTop;
@@ -36,7 +38,7 @@ const tick = () => new Promise((r) => setTimeout(r, 16));
 
 // ---------------- Terrain ----------------
 function buildTerrain() {
-  const RES = 500;
+  const RES = 256; // 15.6 m cells: smooth hills, ~131k tris for stable mobile fps
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, RES, RES);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -95,7 +97,7 @@ function buildRoads(scene) {
 
   const asphaltTex = asphaltMaps();
   const asphalt = new THREE.Mesh(
-    buildRibbon(ROAD_HALF, -ROAD_HALF, 0.3),
+    buildRibbon(ROAD_HALF, -ROAD_HALF, 0.3, 'asphalt'),
     side(new THREE.MeshStandardMaterial({
       ...asphaltTex, roughness: 0.95, bumpScale: 0.12,
       polygonOffset: true, polygonOffsetFactor: -1
@@ -103,10 +105,23 @@ function buildRoads(scene) {
   );
   asphalt.receiveShadow = true;
   group.add(asphalt);
+  const dirtRoad = new THREE.Mesh(
+    buildRibbon(ROAD_HALF, -ROAD_HALF, 0.28, 'dirt'),
+    side(new THREE.MeshStandardMaterial({ ...dirtMaps(), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }))
+  );
+  dirtRoad.receiveShadow = true;
+  group.add(dirtRoad);
 
   const gravelMat = side(new THREE.MeshStandardMaterial({ ...dirtMaps(), roughness: 1 }));
-  group.add(new THREE.Mesh(buildRibbon(ROAD_HALF + 1.7, ROAD_HALF, 0.22), gravelMat));
-  group.add(new THREE.Mesh(buildRibbon(-ROAD_HALF, -ROAD_HALF - 1.7, 0.22), gravelMat));
+  group.add(new THREE.Mesh(buildRibbon(ROAD_HALF + 1.7, ROAD_HALF, 0.22, null, { terrainEdge: true }), gravelMat));
+  group.add(new THREE.Mesh(buildRibbon(-ROAD_HALF, -ROAD_HALF - 1.7, 0.22, null, { terrainEdge: true }), gravelMat));
+  // Embankment skirts: road edge down to the terrain, so mountain roads
+  // sit in the hillside instead of floating above it.
+  const skirtMat = side(new THREE.MeshStandardMaterial({ color: 0x4d5c3a, roughness: 1 }));
+  const skirtR = new THREE.Mesh(buildRibbon(ROAD_HALF + 2.3, ROAD_HALF + 0.4, 0.24, null, { terrainEdge: true, edgeLift: 0.02 }), skirtMat);
+  const skirtL = new THREE.Mesh(buildRibbon(-(ROAD_HALF + 0.4), -(ROAD_HALF + 2.3), 0.24, null, { terrainEdge: true, edgeLift: 0.02 }), skirtMat);
+  skirtR.receiveShadow = skirtL.receiveShadow = true;
+  group.add(skirtR, skirtL);
 
   const curbMat = side(new THREE.MeshStandardMaterial({ color: 0x8f887a, roughness: 0.92 }));
   group.add(new THREE.Mesh(buildRibbon(ROAD_HALF + 0.55, ROAD_HALF + 0.05, 0.34), curbMat));
@@ -160,17 +175,19 @@ function buildRoads(scene) {
 
 // ---------------- Lakes ----------------
 function buildWater(scene) {
-  const seg = 96;
+  const seg = 64;
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const base = Float32Array.from(geo.attributes.position.array);
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x1d7d96,
-    roughness: 0.12,
-    metalness: 0.05,
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: 0x146b84,
+    roughness: 0.06,
+    metalness: 0.02,
     transparent: true,
-    opacity: 0.88,
-    envMapIntensity: 1.2
+    opacity: 0.92,
+    envMapIntensity: 1.9,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.12
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
@@ -250,8 +267,8 @@ function buildClouds(scene) {
   const BLOBS = 6;
   const geo = new THREE.IcosahedronGeometry(1, 1);
   const mat = new THREE.MeshStandardMaterial({
-    color: 0xfff4e4, roughness: 1, emissive: 0xffe8cc, emissiveIntensity: 0.22,
-    flatShading: true, fog: false, transparent: true, opacity: 0.92
+    color: 0xfff4e4, roughness: 1, emissive: 0xffe8cc, emissiveIntensity: 0.1,
+    flatShading: true, fog: false, transparent: true, opacity: 0.84
   });
   const mesh = new THREE.InstancedMesh(geo, mat, CLOUDS * BLOBS);
   mesh.frustumCulled = false;
@@ -265,8 +282,8 @@ function buildClouds(scene) {
         dx: (b - 2.5) * 14 + (Math.sin(i * 3 + b) * 6),
         dy: Math.sin(b * 1.7 + i) * 4,
         dz: Math.cos(b * 2.3 + i) * 10,
-        sx: 34 + Math.sin(i + b * 5) * 10,
-        sy: 10 + Math.cos(i * 2 + b) * 2.6,
+        sx: 30 + Math.sin(i + b * 5) * 9,
+        sy: 17 + Math.cos(i * 2 + b) * 4,
         sz: 24 + Math.sin(b * 3 + i) * 7
       });
     }
@@ -305,21 +322,28 @@ function buildClouds(scene) {
 
 // ---------------- Public entry point ----------------
 export async function buildWorld(scene, onProgress) {
+  const t0 = performance.now();
+  const step = (label) => console.log(`[vx] ${label} ${Math.round(performance.now() - t0)}ms`);
   onProgress(0.05, 'Shaping mountains and lakes…');
   await tick();
-  scene.add(buildTerrain());
+  scene.add(buildTerrain()); step('buildTerrain');
 
   onProgress(0.3, 'Laying highways and bridges…');
   await tick();
-  buildRoads(scene);
+  buildRoads(scene); step('buildRoads');
 
   onProgress(0.5, 'Building the GLA University campus…');
   await tick();
-  buildCampus(scene);
+  buildCampus(scene); step('buildCampus');
 
   onProgress(0.58, 'Building the city and cable-stayed bridge…');
   await tick();
-  buildExpansion(scene);
+  buildExpansion(scene); step('buildExpansion');
+
+  onProgress(0.6, 'Building the village, palm streets and viewpoints…');
+  await tick();
+  buildPlaces(scene); step('buildPlaces');
+  const living = buildLivingWorld(scene);
 
   onProgress(0.62, 'Filling the lakes…');
   await tick();
@@ -327,7 +351,41 @@ export async function buildWorld(scene, onProgress) {
 
   onProgress(0.68, 'Planting forests and rocks…');
   await tick();
-  buildScenery(scene);
+  buildScenery(scene); step('buildScenery');
+
+  // Distant mountain silhouettes on the horizon (fog does the blending)
+  {
+    const mMat = new THREE.MeshStandardMaterial({ color: 0x7d90a8, roughness: 1, flatShading: true });
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xe8eef4, roughness: 0.9, flatShading: true });
+    const peaks = [
+      [-1500, -900, 420, 300], [-700, -1500, 520, 380], [300, -1550, 460, 330],
+      [1250, -1100, 540, 400], [1600, -200, 430, 290], [1550, 800, 500, 360],
+      [700, 1500, 470, 320], [-300, 1550, 520, 370], [-1400, 950, 450, 310],
+      [-1600, 100, 400, 270]
+    ];
+    for (const [x, z, r, h0] of peaks) {
+      const h = h0 * 0.62;
+      const cone = new THREE.ConeGeometry(r, h, 9, 3);
+      const cp = cone.attributes.position;
+      for (let v = 0; v < cp.count; v++) {
+        const vy = cp.getY(v);
+        if (vy < h / 2 - 1) {
+          const j = 1 + Math.sin(v * 12.9898) * 0.16;
+          cp.setX(v, cp.getX(v) * j);
+          cp.setZ(v, cp.getZ(v) * (2 - j));
+        }
+      }
+      cone.computeVertexNormals();
+      const peak = new THREE.Mesh(cone, mMat);
+      peak.position.set(x * 1.25, h / 2 - 26, z * 1.25);
+      peak.rotation.y = x * 0.01;
+      scene.add(peak);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.2, h * 0.2, 7), snowMat);
+      cap.position.set(x * 1.25, h - 26 - h * 0.1, z * 1.25);
+      cap.rotation.y = peak.rotation.y;
+      scene.add(cap);
+    }
+  }
 
   onProgress(0.9, 'Painting the sky…');
   await tick();
@@ -338,24 +396,78 @@ export async function buildWorld(scene, onProgress) {
   onProgress(1, 'Ready');
   await tick();
 
+  // Stars (fade in at night) and rain (weather setting)
+  const starGeo = new THREE.BufferGeometry();
+  {
+    const pts = [];
+    for (let i = 0; i < 900; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const e = Math.asin(Math.random() * 0.95 + 0.05);
+      pts.push(Math.cos(a) * Math.cos(e) * 2200, Math.sin(e) * 2200, Math.sin(a) * Math.cos(e) * 2200);
+    }
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  }
+  const starMat = new THREE.PointsMaterial({
+    color: 0xdfeaff, size: 2.4, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false
+  });
+  const stars = new THREE.Points(starGeo, starMat);
+  stars.frustumCulled = false;
+  scene.add(stars);
+
+  const RAIN_COUNT = 2600;
+  const rainGeo = new THREE.BufferGeometry();
+  const rainPos = new Float32Array(RAIN_COUNT * 3);
+  for (let i = 0; i < RAIN_COUNT; i++) {
+    rainPos[i * 3] = (Math.random() - 0.5) * 90;
+    rainPos[i * 3 + 1] = Math.random() * 45;
+    rainPos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+  }
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const rainMat = new THREE.PointsMaterial({
+    color: 0xaac8e8, size: 0.14, transparent: true, opacity: 0.55, depthWrite: false
+  });
+  const rain = new THREE.Points(rainGeo, rainMat);
+  rain.frustumCulled = false;
+  rain.visible = false;
+  scene.add(rain);
+
+  function applyPalette(tod) {
+    const u = sky.material.uniforms;
+    u.top.value.set(tod.skyTop);
+    u.mid.value.set(tod.skyMid);
+    u.horizon.value.set(tod.horizon);
+    u.sunColor.value.set(tod.sun);
+    u.sunDir.value.set(tod.sunDir[0], tod.sunDir[1], tod.sunDir[2]).normalize();
+    scene.fog.color.set(tod.fog);
+    clouds.material.color.set(tod.cloud);
+    clouds.material.emissive.set(tod.cloud);
+    starMat.opacity = tod.stars ?? 0;
+    return tod;
+  }
+
   return {
+    living,
+    applyPalette,
     setTimeOfDay(name) {
-      const tod = TIME_OF_DAY[name] || TIME_OF_DAY.sunset;
-      const u = sky.material.uniforms;
-      u.top.value.set(tod.skyTop);
-      u.mid.value.set(tod.skyMid);
-      u.horizon.value.set(tod.horizon);
-      u.sunColor.value.set(tod.sun);
-      u.sunDir.value.set(...tod.sunDir).normalize();
-      scene.fog.color.set(tod.fog);
-      clouds.material.color.set(tod.cloud);
-      clouds.material.emissive.set(tod.cloud);
-      return tod;
+      return applyPalette(TIME_OF_DAY[name] || TIME_OF_DAY.sunset);
     },
-    update(t, dt, camPos) {
+    update(t, dt, camPos, player = null, opts = {}) {
       water.update(t, dt);
       clouds.update(dt);
       sky.position.copy(camPos);
+      stars.position.copy(camPos);
+      living.update(t, dt, player, opts);
+      rain.visible = !!opts.rain;
+      if (opts.rain) {
+        rain.position.set(camPos.x, camPos.y - 6, camPos.z);
+        const p = rainGeo.attributes.position;
+        for (let i = 0; i < RAIN_COUNT; i++) {
+          let y = p.getY(i) - dt * 34;
+          if (y < 0) y += 45;
+          p.setY(i, y);
+        }
+        p.needsUpdate = true;
+      }
     }
   };
 }

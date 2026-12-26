@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#080d18">
-  <meta name="description" content="VELOCITY X - a 3D open-world road trip from Delhi Road to the GLA University campus.">
-  <title>Velocity X | Open World Driving</title>
+  <meta name="description" content="VELOCITY — a premium open-world free-roam driving simulator. GLA University, Velocity City, highways, village, hills and lakes. Explore. Drive. Discover.">
+  <title>VELOCITY | Open-World Free Roam</title>
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">
     {
@@ -18,14 +18,13 @@
 </head>
 <body>
   <div id="game">
-    <!-- Loading -->
     <div id="loader" class="screen">
-      <div class="logo">VELOCITY<span>X</span></div>
+      <div class="logo">VELOCITY</div>
+      <div class="loader-sub">OPEN-WORLD FREE ROAM</div>
       <div class="bar"><div id="loadBar"></div></div>
       <p id="loadText">Starting engine…</p>
     </div>
 
-    <!-- WebGL error -->
     <div id="error" class="screen hidden">
       <div class="card">
         <div class="eyebrow">CANNOT START</div>
@@ -34,33 +33,22 @@
       </div>
     </div>
 
-    <!-- Main menu -->
-    <div id="menu" class="screen hidden">
-      <div class="card wide">
+    <!-- Main menu: live 3D world + car behind -->
+    <div id="menu" class="screen hidden menu-screen">
+      <div class="menu-panel">
         <section data-panel="main">
-          <div class="eyebrow">OPEN WORLD · ROAD TRIP</div>
-          <h1>VELOCITY<span>X</span></h1>
-          <p class="tagline">Start on Delhi Road, drive through the GLA University Main Gate, explore the campus, then hit the coastal highway, cable-stayed bridge and Velocity City.</p>
+          <div class="eyebrow">EXPLORE · DRIVE · DISCOVER</div>
+          <h1>VELOCITY</h1>
+          <p class="tagline">No races. No timers. Just you, six premium cars and one connected world — GLA University, Velocity City, Palm Avenue, Braj Village, Mirror Lake and the Summit Road.</p>
           <div class="menu-buttons">
-            <button class="primary-btn" data-action="play">PLAY GAME <span>↗</span></button>
-            <button class="secondary-btn" data-action="show-panel" data-panel-target="cars">CAR SELECTION</button>
+            <button class="primary-btn" data-action="play">FREE ROAM <span>↗</span></button>
+            <button class="secondary-btn" data-action="garage" data-from="menu">GARAGE · 6 CARS</button>
+            <button class="secondary-btn" data-action="map" data-from="menu">WORLD MAP</button>
             <button class="secondary-btn" data-action="settings" data-from="menu">SETTINGS</button>
             <button class="secondary-btn" data-action="show-panel" data-panel-target="controls">CONTROLS GUIDE</button>
             <button class="secondary-btn" data-action="show-panel" data-panel-target="credits">CREDITS</button>
           </div>
-        </section>
-
-        <section data-panel="cars" class="hidden">
-          <div class="eyebrow">GARAGE</div>
-          <h2>CAR <span>SELECTION</span></h2>
-          <div class="car-grid">
-            <button class="car-card" data-action="car" data-car="0"><i style="background:#1479ed"></i>AZURE GT</button>
-            <button class="car-card" data-action="car" data-car="1"><i style="background:#e03a4d"></i>CRIMSON R</button>
-            <button class="car-card" data-action="car" data-car="2"><i style="background:#ffb830"></i>SOLAR YELLOW</button>
-            <button class="car-card" data-action="car" data-car="3"><i style="background:#f2f4f7"></i>ARCTIC WHITE</button>
-            <button class="car-card" data-action="car" data-car="4"><i style="background:#777b7e"></i>DEFENDER 110 · DEFAULT</button>
-          </div>
-          <button class="secondary-btn" data-action="show-panel" data-panel-target="main">BACK</button>
+          <p class="menu-foot">Drag to look around your car · <span id="menuCarName">TRAILMASTER 110</span></p>
         </section>
 
         <section data-panel="controls" class="hidden">
@@ -69,36 +57,83 @@
           <table class="keys">
             <tr><td><kbd>W</kbd> / <kbd>↑</kbd></td><td>Accelerate</td></tr>
             <tr><td><kbd>S</kbd> / <kbd>↓</kbd></td><td>Brake / Reverse</td></tr>
-            <tr><td><kbd>A</kbd> / <kbd>←</kbd> &nbsp; <kbd>D</kbd> / <kbd>→</kbd></td><td>Steer</td></tr>
-            <tr><td><kbd>Space</kbd></td><td>Handbrake / Drift</td></tr>
-            <tr><td><kbd>Shift</kbd></td><td>Nitro boost (refills while drifting)</td></tr>
-            <tr><td><kbd>C</kbd></td><td>Change camera</td></tr>
+            <tr><td><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></td><td>Steer</td></tr>
+            <tr><td><kbd>Space</kbd></td><td>Handbrake</td></tr>
+            <tr><td><kbd>C</kbd></td><td>Camera (chase / close / cockpit)</td></tr>
+            <tr><td><kbd>G</kbd></td><td>Garage — switch car anytime</td></tr>
+            <tr><td><kbd>M</kbd></td><td>World map &amp; waypoint</td></tr>
+            <tr><td><kbd>L</kbd></td><td>Headlights</td></tr>
+            <tr><td><kbd>H</kbd></td><td>Horn</td></tr>
+            <tr><td><kbd>T</kbd></td><td>Time of day</td></tr>
+            <tr><td><kbd>P</kbd></td><td>Photo mode (hide HUD)</td></tr>
             <tr><td><kbd>R</kbd></td><td>Reset car to the road</td></tr>
             <tr><td><kbd>Esc</kbd></td><td>Pause</td></tr>
           </table>
-          <p class="note">On phones and tablets, touch buttons appear at the bottom of the screen.</p>
+          <p class="note">On phones, touch pedals and steering appear on screen. India drives on the left — so does traffic here.</p>
           <button class="secondary-btn" data-action="show-panel" data-panel-target="main">BACK</button>
         </section>
 
         <section data-panel="credits" class="hidden">
           <div class="eyebrow">THANK YOU</div>
           <h2>CRED<span>ITS</span></h2>
-          <p>VELOCITY X is a free, open-source browser project.</p>
-          <p>Built with <strong>Three.js</strong>, <strong>Vite</strong> and plain JavaScript.</p>
-          <p class="note">Everything in the world is generated in code, so there are no external models to license.</p>
+          <p>VELOCITY is a free browser open-world driving experience.</p>
+          <p>Built with <strong>Three.js</strong> and plain JavaScript. Every car, road, building and sound is generated in code — no external models or audio to license.</p>
+          <p class="note">GLA University campus layout uses OpenStreetMap data (© OpenStreetMap contributors) with estimated building heights.</p>
           <button class="secondary-btn" data-action="show-panel" data-panel-target="main">BACK</button>
         </section>
+      </div>
+    </div>
+
+    <!-- Garage: 3D turntable behind, spec sheet below -->
+    <div id="garage" class="screen hidden garage-screen">
+      <div class="garage-head">
+        <div class="eyebrow">GARAGE · SIX PREMIUM CARS</div>
+        <h2 id="garageCarName">TRAILMASTER 110</h2>
+        <p id="garageCarClass">Off-Road SUV · 3.0L Diesel · 4x4</p>
+      </div>
+      <button class="garage-arrow left" data-action="car-prev" aria-label="Previous car">‹</button>
+      <button class="garage-arrow right" data-action="car-next" aria-label="Next car">›</button>
+      <div class="garage-panel">
+        <p id="garageCarDesc" class="garage-desc"></p>
+        <div class="stat-bars" id="garageStats"></div>
+        <div class="garage-row">
+          <div class="swatches" id="garageSwatches" aria-label="Paint colour"></div>
+          <div class="garage-actions">
+            <button class="secondary-btn small" data-action="garage-back">BACK</button>
+            <button class="primary-btn small" data-action="garage-drive">DRIVE THIS CAR ↗</button>
+          </div>
+        </div>
+        <div class="car-dots" id="garageDots"></div>
+        <p class="garage-hint">Drag to rotate · ← → to browse</p>
+      </div>
+    </div>
+
+    <!-- Full world map -->
+    <div id="mapScreen" class="screen hidden map-screen">
+      <div class="map-card">
+        <div class="map-head">
+          <div>
+            <div class="eyebrow">ONE CONNECTED WORLD</div>
+            <h2>WORLD <span>MAP</span></h2>
+          </div>
+          <button class="secondary-btn small" data-action="map-back">CLOSE</button>
+        </div>
+        <canvas id="fullMap" width="1224" height="944"></canvas>
+        <div class="place-list" id="placeList"></div>
+        <p class="note">Tap a place to set it as your waypoint. The gold ring on the minimap will guide you — no timer, drive your own way.</p>
       </div>
     </div>
 
     <!-- Pause -->
     <div id="pause" class="screen hidden">
       <div class="card">
-        <div class="eyebrow">PAUSED</div>
-        <h2>RACE <span>PAUSED</span></h2>
+        <div class="eyebrow">FREE ROAM</div>
+        <h2>PAU<span>SED</span></h2>
         <p>The road will still be here when you get back.</p>
         <button class="primary-btn" data-action="resume">RESUME <span>↗</span></button>
-        <button class="secondary-btn" data-action="restart">RESTART DRIVE</button>
+        <button class="secondary-btn" data-action="garage" data-from="pause">GARAGE · SWITCH CAR</button>
+        <button class="secondary-btn" data-action="map" data-from="pause">WORLD MAP</button>
+        <button class="secondary-btn" data-action="restart">BACK TO GLA GATE</button>
         <button class="secondary-btn" data-action="settings" data-from="pause">SETTINGS</button>
         <button class="secondary-btn" data-action="to-menu">MAIN MENU</button>
       </div>
@@ -109,18 +144,30 @@
       <div class="card">
         <div class="eyebrow">OPTIONS</div>
         <h2>SETT<span>INGS</span></h2>
-        <p class="label">QUALITY</p>
+        <p class="label">GRAPHICS QUALITY</p>
         <div class="segmented">
           <button data-action="quality" data-quality="low">LOW</button>
           <button data-action="quality" data-quality="medium">MEDIUM</button>
           <button data-action="quality" data-quality="high">HIGH</button>
+          <button data-action="quality" data-quality="ultra">ULTRA</button>
         </div>
-        <p class="note">Low removes shadows and renders at lower resolution. High adds bloom and is best on a dedicated GPU.</p>
+        <p class="note">Medium suits most phones. High/Ultra add bloom and denser traffic — best on a strong GPU.</p>
         <p class="label">TIME OF DAY</p>
         <div class="segmented">
           <button data-action="tod" data-tod="day">DAY</button>
           <button data-action="tod" data-tod="sunset">SUNSET</button>
           <button data-action="tod" data-tod="night">NIGHT</button>
+          <button data-action="tod" data-tod="cycle">CYCLE</button>
+        </div>
+        <p class="label">WEATHER</p>
+        <div class="segmented">
+          <button data-action="weather" data-weather="clear">CLEAR</button>
+          <button data-action="weather" data-weather="rain">RAIN</button>
+        </div>
+        <p class="label">SOUND</p>
+        <label class="tune-row"><span>VOLUME</span><input type="range" min="0" max="1" step="0.05" value="0.8" id="volumeSlider"><b id="volumeValue">80%</b></label>
+        <div class="segmented">
+          <button id="muteToggle" data-action="mute">SOUND ON</button>
         </div>
         <p class="label">CAR TUNING</p>
         <label class="tune-row"><span>ACCELERATION</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="acceleration"><b data-tuning-value="acceleration">1.00×</b></label>
@@ -129,8 +176,7 @@
         <label class="tune-row"><span>DRIFT</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="drift"><b data-tuning-value="drift">1.00×</b></label>
         <label class="tune-row"><span>SUSPENSION</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="suspension"><b data-tuning-value="suspension">1.00×</b></label>
         <label class="tune-row"><span>BRAKES</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="brake"><b data-tuning-value="brake">1.00×</b></label>
-        <label class="tune-row"><span>NITRO</span><input type="range" min="0.5" max="1.6" step="0.05" value="1" data-tuning="nitro"><b data-tuning-value="nitro">1.00×</b></label>
-        <p class="note">Tuning applies immediately and is saved in this browser.</p>
+        <p class="note">Tuning applies immediately and is saved in this browser, along with your car, paint and settings.</p>
         <p class="label">MINI-MAP</p>
         <div class="segmented">
           <button id="minimapToggle" data-action="minimap">ON</button>
@@ -142,9 +188,11 @@
     <!-- In-game HUD -->
     <div id="hud" class="hidden">
       <header class="topbar">
-        <div class="brand">V<span>X</span></div>
-        <div class="route"><span class="live-dot"></span><span id="routeName">HIGHWAY RING</span></div>
+        <div class="brand">VELOCITY</div>
+        <div class="route"><span class="live-dot"></span><span id="routeName">DELHI ROAD</span><span class="compass" id="compass">E</span></div>
         <div class="top-actions">
+          <button class="icon-btn" data-action="map" data-from="hud" aria-label="World map">🗺</button>
+          <button class="icon-btn" data-action="garage" data-from="hud" aria-label="Garage">🚗</button>
           <button class="icon-btn" data-action="camera" aria-label="Change camera">C</button>
           <button class="icon-btn" data-action="reset" aria-label="Reset car">R</button>
           <button class="icon-btn" data-action="settings" data-from="pause" aria-label="Settings">⚙</button>
@@ -153,15 +201,15 @@
       </header>
 
       <section class="stats">
-        <div><span class="eyebrow">TIME</span><strong id="statTime">00:00.0</strong></div>
-        <div><span class="eyebrow">DISTANCE</span><strong id="statDist">0.00 km</strong></div>
-        <div><span class="eyebrow">TOP SPEED</span><strong id="statTop">0 km/h</strong></div>
+        <div><span class="eyebrow">PLACE</span><strong id="statPlace">Open World</strong></div>
+        <div><span class="eyebrow">CAR</span><strong id="statCar">TRAILMASTER 110</strong></div>
+        <div><span class="eyebrow">DRIVEN</span><strong id="statDist">0.00 km</strong></div>
       </section>
 
       <div id="minimapWrap" class="minimap-wrap">
         <div class="minimap-heading">
           <span id="mapRoadName">DELHI ROAD</span>
-          <span id="mapTargetDistance">GLA → 1.6 KM</span>
+          <span id="mapTargetDistance">GLA UNIVERSITY → 1.6 KM</span>
         </div>
         <canvas id="minimap" width="300" height="300"></canvas>
       </div>
@@ -174,16 +222,12 @@
           <div class="rpm-bar"><div id="rpmFill"></div></div>
           <span class="rpm-label">RPM <b id="rpm">900</b></span>
         </div>
-        <div class="nitro" id="nitroWrap">
-          <div class="nitro-bar"><div id="nitroFill"></div></div>
-          <span class="rpm-label">NITRO · SHIFT</span>
-        </div>
-        <div class="drift-score" id="driftScore">DRIFT 0</div>
         <div class="camera-mode" id="cameraMode">CHASE CAM</div>
       </section>
 
-      <div class="hint">W A S D · SPACE DRIFT · SHIFT NITRO · C CAMERA · R RESET · ESC PAUSE</div>
+      <div class="hint">W A S D DRIVE · SPACE HANDBRAKE · C CAMERA · G GARAGE · M MAP · L LIGHTS · H HORN · ESC PAUSE</div>
       <div id="toast" class="toast hidden"></div>
+      <div id="placeToast" class="place-toast hidden"></div>
 
       <div id="touch">
         <div class="touch-group left">
@@ -194,7 +238,6 @@
           <button data-touch="brake" class="brake">BRAKE</button>
           <button data-touch="gas" class="gas">GAS</button>
           <button data-touch="hb" class="hb">HAND</button>
-          <button data-touch="nitro" class="nitro-btn">NITRO</button>
           <button data-action="camera" class="cam-btn" aria-label="Change camera">CAM</button>
         </div>
       </div>

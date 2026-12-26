@@ -1,5 +1,6 @@
 // Headless checks for the driving model and the road/terrain data.
 // Run with: npm test
+import * as THREE from 'three';
 import { Vehicle, CAR } from '../src/physics.js';
 import { buildCar } from '../src/car.js';
 import { DEFENDER_SPEC } from '../src/defender.js';
@@ -7,7 +8,7 @@ import { getSpawnPose, getRoutes, getSamples, groundHeight, drivingHeight, neare
 import { TIME_OF_DAY } from '../src/world.js';
 import { TIME_OF_DAY_KEYS } from '../src/settings.js';
 import CAMPUS_MAP from '../data/gla-campus.js';
-import { GLA_CAMPUS_ORIGIN } from '../src/config.js';
+import { GLA_CAMPUS_ORIGIN, CARS, PLACES } from '../src/config.js';
 import { addBoxCollider, nearbyColliders } from '../src/scenery.js';
 
 let failures = 0;
@@ -217,20 +218,37 @@ check('campus frame is metric with the Main Gate as origin',
     `${connected}/${endpoints} endpoints connected`);
 }
 
-// 12. Nitro: drains while boosting, adds speed, refills afterwards.
+// 12. Exactly six distinct premium cars, each with its own physics identity.
 {
-  const boosted = new Vehicle();
-  boosted.reset(spawn.x, spawn.z, spawn.yaw);
-  drive(boosted, { ...NONE, throttle: 1 }, 4);
-  const beforeNitro = boosted.speed;
-  const tankBefore = boosted.nitro;
-  drive(boosted, { ...NONE, throttle: 1, nitro: true }, 2);
-  check('nitro activates, drains the tank and adds speed',
-    boosted.nitro < tankBefore && boosted.speed > beforeNitro,
-    `${beforeNitro.toFixed(1)} -> ${boosted.speed.toFixed(1)} m/s, tank ${boosted.nitro.toFixed(2)}`);
-  const tankAfterBoost = boosted.nitro;
-  drive(boosted, NONE, 3);
-  check('nitro refills when not boosting', boosted.nitro > tankAfterBoost);
+  check('exactly six cars in the roster', CARS.length === 6, CARS.map((c) => c.name).join(', '));
+  check('six distinct car types and classes',
+    new Set(CARS.map((c) => c.type)).size === 6 && new Set(CARS.map((c) => c.klass)).size === 6);
+  check('every car has stats, physics and sound identity',
+    CARS.every((c) => c.stats && c.physics.topSpeed > 40 && c.sound.base > 0 && c.desc.length > 20));
+  const speeds = {};
+  for (const carSpec of CARS) {
+    const v = new Vehicle(null, carSpec.physics);
+    v.reset(spawn.x, spawn.z, spawn.yaw);
+    drive(v, { ...NONE, throttle: 1 }, 6);
+    speeds[carSpec.id] = v.speed;
+  }
+  check('supercar out-accelerates the off-road SUV',
+    speeds['zephyr-s9'] > speeds['trailmaster-110'] + 8,
+    `zephyr ${speeds['zephyr-s9'].toFixed(1)} vs trailmaster ${speeds['trailmaster-110'].toFixed(1)} m/s`);
+  check('muscle car is quicker than the premium sedan in a straight line',
+    speeds['roadhawk-440'] > speeds['sovereign-l'],
+    `roadhawk ${speeds['roadhawk-440'].toFixed(1)} vs sovereign ${speeds['sovereign-l'].toFixed(1)} m/s`);
+  for (const carSpec of CARS) {
+    const model = buildCar(carSpec.color, carSpec.type, carSpec.accent);
+    check(`${carSpec.name} model builds with 4 wheels`, model.wheels.length === 4 && !!model.root);
+    model.root.updateMatrixWorld(true);
+    const size = new THREE.Box3().setFromObject(model.root).getSize(new THREE.Vector3());
+    check(`${carSpec.name} model has sane proportions`,
+      size.x > 1.6 && size.x < 2.8 && size.y > 1.1 && size.y < 2.4 && size.z > 4.2 && size.z < 5.8,
+      `${size.x.toFixed(2)} x ${size.y.toFixed(2)} x ${size.z.toFixed(2)} m`);
+  }
+  const supercar = buildCar(CARS[1].color, 'supercar', CARS[1].accent);
+  check('supercar has butterfly doors for the garage', typeof supercar.setDoors === 'function' && supercar.doors.length === 2);
 }
 
 // 13. Tuning sliders actually change handling.
@@ -247,16 +265,18 @@ check('campus frame is metric with the Main Gate as origin',
   check('tuning values are clamped to a safe range', tuned.tuning.acceleration === 1.6);
 }
 
-// 14. Drift scoring banks points after a slide.
+// 14. Drifting is a feel, not a score: handbrake slides, then recovers.
 {
-  const drifter = new Vehicle();
+  const drifter = new Vehicle(null, CARS[2].physics); // muscle car loves to slide
   drifter.reset(spawn.x, spawn.z, spawn.yaw);
   drive(drifter, { ...NONE, throttle: 1 }, 6);
-  drive(drifter, { throttle: 1, brake: 0, steer: 1, handbrake: true }, 1.6);
-  const chained = drifter.driftChain > 0 || drifter.driftScore > 0;
-  drive(drifter, NONE, 4);
-  check('drifting builds and banks a drift score', chained && drifter.driftScore > 0,
-    `score ${drifter.driftScore}`);
+  let maxSlip = 0;
+  for (let t = 0; t < 1.6; t += DT) {
+    drifter.update({ throttle: 1, brake: 0, steer: 1, handbrake: true }, DT);
+    maxSlip = Math.max(maxSlip, Math.abs(drifter.lateral));
+  }
+  check('handbrake produces a controllable slide', maxSlip > 2.5, `peak lateral ${maxSlip.toFixed(1)} m/s`);
+  check('no drift score or boost state exists', drifter.driftScore === undefined && drifter.nitro === undefined);
 }
 
 // 15. Oriented building colliders stop the car without a huge circular wall.
@@ -287,9 +307,14 @@ check('campus frame is metric with the Main Gate as origin',
   check('road UV v spans arc length (asphalt tiles along road)', maxV > 50, `maxV=${maxV.toFixed(0)}`);
 }
 check('day/sunset/night presets exist with sky, fog and sun',
-  TIME_OF_DAY_KEYS.every((k) => TIME_OF_DAY[k] && TIME_OF_DAY[k].skyTop !== undefined &&
-    TIME_OF_DAY[k].fog !== undefined && TIME_OF_DAY[k].sunDir.length === 3),
+  ['day', 'sunset', 'night'].every((k) => TIME_OF_DAY[k] && TIME_OF_DAY[k].skyTop !== undefined &&
+    TIME_OF_DAY[k].fog !== undefined && TIME_OF_DAY[k].sunDir.length === 3) &&
+    TIME_OF_DAY_KEYS.includes('cycle'),
   TIME_OF_DAY_KEYS.join(','));
+check('new free-roam places are connected by named roads',
+  ['PALM AVENUE', 'VILLAGE LANE', 'LAKEVIEW DRIVE', 'SUMMIT ROAD'].every((name) =>
+    routes.some((r) => r.name === name)) && PLACES.length >= 8,
+  PLACES.map((p) => p.name).join(', '));
 
 console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

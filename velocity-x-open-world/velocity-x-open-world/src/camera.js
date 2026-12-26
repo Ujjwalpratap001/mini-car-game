@@ -79,8 +79,8 @@ export class ChaseCamera {
     this.snap = false;
 
     this.camera.position.copy(this.pos);
-    // Subtle high-speed / nitro shake on top of impact shake.
-    const speedShake = Math.max(0, (sp - 48) / 60) * 0.05 + (v.nitroActive ? 0.045 : 0);
+    // Subtle high-speed shake on top of impact shake.
+    const speedShake = Math.max(0, (sp - 48) / 60) * 0.05;
     const shake = v.impact * 0.12 + speedShake;
     if (shake > 0.001) {
       this.camera.position.x += (Math.random() - 0.5) * shake;
@@ -89,7 +89,7 @@ export class ChaseCamera {
     this.camera.lookAt(this.look);
 
     // FOV widens with speed for a sense of velocity
-    const targetFov = m.fov + Math.min(14, sp * 0.14) + (v.nitroActive ? 5 : 0);
+    const targetFov = m.fov + Math.min(14, sp * 0.14);
     this.fov += (targetFov - this.fov) * (1 - Math.exp(-3 * dt));
     if (Math.abs(this.camera.fov - this.fov) > 0.02) {
       this.camera.fov = this.fov;
