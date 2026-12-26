@@ -27,25 +27,48 @@ function routeData(name) {
   return { route, samples: Array.from({ length: route.count }, (_, k) => samples[route.start + k]) };
 }
 
+// Shared geometries/materials across all traffic cars (was: fresh copies
+// per car, ~300 meshes with unique materials).
+const SHARED = {
+  glass: new THREE.MeshStandardMaterial({ color: 0x14222f, roughness: 0.16, metalness: 0.3 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x14161b, roughness: 0.8 }),
+  wheelGeo: new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12).rotateZ(Math.PI / 2),
+  wheelMat: new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.92 }),
+  green: new THREE.MeshStandardMaterial({ color: 0x1f7a4d, roughness: 0.55 }),
+  yellow: new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.5 }),
+  paintCache: new Map(),
+  geoCache: new Map()
+};
+function sharedGeo(key, make) {
+  if (!SHARED.geoCache.has(key)) SHARED.geoCache.set(key, make());
+  return SHARED.geoCache.get(key);
+}
+function paintMat(color) {
+  if (!SHARED.paintCache.has(color)) {
+    SHARED.paintCache.set(color,
+      new THREE.MeshPhysicalMaterial({ color, metalness: 0.18, roughness: 0.38, clearcoat: 0.7 }));
+  }
+  return SHARED.paintCache.get(color);
+}
+
 function buildTrafficCar(kind, color, headMat, tailMat) {
   const g = new THREE.Group();
-  const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.18, roughness: 0.38, clearcoat: 0.7 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x14222f, roughness: 0.16, metalness: 0.3 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x14161b, roughness: 0.8 });
+  const paint = paintMat(color);
+  const glass = SHARED.glass;
+  const dark = SHARED.dark;
   const wheels = [];
-  const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14).rotateZ(Math.PI / 2);
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.92 });
+  const wheelGeo = SHARED.wheelGeo;
+  const wheelMat = SHARED.wheelMat;
   const addWheel = (x, z, r = 0.34) => {
     const w = new THREE.Mesh(wheelGeo, wheelMat);
     w.scale.setScalar(r / 0.34);
     w.position.set(x, r, z);
-    w.castShadow = true;
-    g.add(w);
+    g.add(w); // wheels don't cast (shadow pass cost)
     wheels.push(w);
   };
   if (kind === 'rickshaw') {
-    const green = new THREE.MeshStandardMaterial({ color: 0x1f7a4d, roughness: 0.55 });
-    const yellow = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.5 });
+    const green = SHARED.green;
+    const yellow = SHARED.yellow;
     const body = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.75, 2.5), green);
     body.position.y = 0.72;
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.75, 1.7), yellow);
@@ -199,6 +222,19 @@ export function buildLivingWorld(scene) {
   }
 
   let trafficLimit = agents.length;
+  let pedFrame = 0;
+  { // start hidden until first real update (far peds update infrequently)
+    const d = new THREE.Object3D();
+    d.position.set(0, -50, 0);
+    d.scale.setScalar(0.001);
+    d.updateMatrix();
+    for (let i = 0; i < PED_COUNT; i++) {
+      pedBody.setMatrixAt(i, d.matrix);
+      pedHead.setMatrixAt(i, d.matrix);
+      pedLegs.setMatrixAt(i * 2, d.matrix);
+      pedLegs.setMatrixAt(i * 2 + 1, d.matrix);
+    }
+  }
   let pedLimit = PED_COUNT;
   const dummy = new THREE.Object3D();
   const colliders = [];
@@ -244,6 +280,14 @@ export function buildLivingWorld(scene) {
       colliders.length = 0;
       agents.forEach((agent, i) => {
         if (i >= trafficLimit) return;
+        // Far traffic updates at 4 Hz with accumulated dt; near traffic
+        // (the only kind the player can see/interact with) every frame.
+        const nearPlayer = !player ||
+          Math.hypot(agent.x - player.x, agent.z - player.z) < 420;
+        agent.acc = (agent.acc || 0) + dt;
+        if (!nearPlayer && agent.acc < 0.25) return;
+        const dtEff = agent.acc;
+        agent.acc = 0;
         const s = sampleAt(agent);
         const fx = s.tx * agent.dir;
         const fz = s.tz * agent.dir;
@@ -265,7 +309,8 @@ export function buildLivingWorld(scene) {
             target = Math.min(target, Math.max(0, (ahead - 9) * 0.55));
           }
           // Gentle separation from the traffic car ahead on the same route
-          for (const other of agents) {
+          // (near player only — O(n^2) for invisible cars is wasted work)
+          for (const other of nearPlayer ? agents : []) {
             if (other === agent || other.data !== agent.data || other.dir !== agent.dir) continue;
             const odx = other.x - x;
             const odz = other.z - z;
@@ -287,8 +332,8 @@ export function buildLivingWorld(scene) {
           }
         }
         const accel = target > agent.speed ? 2.4 : 5.5;
-        agent.speed += Math.max(-accel * dt, Math.min(accel * dt, target - agent.speed));
-        agent.dist += agent.dir * agent.speed * dt;
+        agent.speed += Math.max(-accel * dtEff, Math.min(accel * dtEff, target - agent.speed));
+        agent.dist += agent.dir * agent.speed * dtEff;
         const total = agent.data.samples.length * 2;
         if (!agent.data.route.closed) {
           if (agent.dist > total - 4) { agent.dist = total - 4; agent.dir = -1; }
@@ -303,17 +348,24 @@ export function buildLivingWorld(scene) {
         agent.x = ns.x + nlx * laneOff;
         agent.z = ns.z + nlz * laneOff;
         agent.yaw = Math.atan2(nfx, nfz);
-        const far = player && Math.hypot(agent.x - player.x, agent.z - player.z) > 950;
+        const far = player && Math.hypot(agent.x - player.x, agent.z - player.z) > 780;
         agent.group.visible = !far;
         agent.group.position.set(agent.x, ns.y + 0.3, agent.z);
         agent.group.rotation.y = agent.yaw;
-        for (const w of agent.wheels) w.rotation.x -= (agent.speed * dt) / 0.34;
+        for (const w of agent.wheels) w.rotation.x -= (agent.speed * dtEff) / 0.34;
         if (!far) colliders.push({ x: agent.x, z: agent.z, r: agent.length * 0.42 });
       });
       for (const light of lights) colliders.push({ x: light.x, z: light.z, r: 0.55 });
 
-      // Pedestrians stroll their paths, bobbing with a leg swing
+      // Pedestrians stroll their paths, bobbing with a leg swing.
+      // Far-away paths only refresh every 20th frame.
+      pedFrame++;
       peds.forEach((ped, i) => {
+        if (player && pedFrame % 20 !== 0) {
+          const mx = (ped.path[0] + ped.path[2]) / 2;
+          const mz = (ped.path[1] + ped.path[3]) / 2;
+          if (Math.hypot(mx - player.x, mz - player.z) > 380) return;
+        }
         if (i >= pedLimit) {
           dummy.position.set(0, -50, 0);
           dummy.scale.setScalar(0.001);

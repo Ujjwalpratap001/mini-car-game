@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { optimizeStaticScene, mergeGroupStatic, buildCullList, updateCullList } from './perf.js';
 import { buildWorld, TIME_OF_DAY } from './world.js';
 import { buildCar, buildDashboard, syncCar } from './car.js';
 import { Vehicle } from './physics.js';
@@ -12,12 +12,14 @@ import { createInput } from './input.js';
 import { Hud } from './hud.js';
 import { DrivingEffects } from './effects.js';
 import { GameAudio } from './audio.js';
-import { QUALITY, loadSettings, saveSettings } from './settings.js';
+import { QUALITY, loadSettings, saveSettings, isMobileDevice, effectiveQuality } from './settings.js';
 import { CARS, PLACES } from './config.js';
 import { getSpawnPose, getResetPose, groundHeight, drivingHeight } from './roads.js';
 
 const $ = (id) => document.getElementById(id);
 const settings = loadSettings();
+const IS_MOBILE = isMobileDevice();
+const qualityCfg = () => effectiveQuality(settings.quality, IS_MOBILE);
 
 // Debug / screenshot mode:
 // ?shot=gate|academic|hostel|grounds|delhi|highway|bridge|city|palm|village|lake|summit|fuel|cockpit|menu|garage|map
@@ -58,6 +60,8 @@ let last = 0;
 let toastTimer = 0;
 let placeTimer = 0;
 let cycleTime = 0.32; // start near sunset in cycle mode
+let paletteTimer = 0;
+let shadowDirty = true;
 let darkness = 0.35;
 let headlightManual = null; // null = auto
 let orbitYaw = 0.7;
@@ -116,7 +120,7 @@ function createRenderer() {
   r.toneMapping = THREE.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.14;
   r.shadowMap.enabled = true;
-  r.shadowMap.type = THREE.PCFSoftShadowMap;
+  r.shadowMap.type = IS_MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   $('game').prepend(r.domElement);
   return r;
 }
@@ -126,34 +130,64 @@ function createRenderer() {
 let adaptLevel = 0;
 let fpsEma = 60;
 let adaptCooldown = 0;
+let frameTimeAcc = 0;
+let frameCount = 0;
+let goodTime = 0;
+const ADAPT_SCALES = [1, 0.85, 0.7, 0.55];
 function applyAdaptive() {
-  const cfg = QUALITY[settings.quality] || QUALITY.medium;
-  const scale = [1, 0.8, 0.62, 0.5][adaptLevel];
+  const cfg = qualityCfg();
+  const scale = ADAPT_SCALES[adaptLevel];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, cfg.cap) * scale);
   if (composer) composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5) * scale);
   sun.castShadow = cfg.shadow > 0 && adaptLevel < 3;
+  renderer.shadowMap.needsUpdate = true;
   onResize();
 }
 function adaptTick(dt) {
-  if (dt <= 0) return;
-  fpsEma += (1 / Math.max(dt, 1 / 240) - fpsEma) * 0.04;
+  if (dt <= 0 || mode === 'loading') return;
+  fpsEma += (1 / Math.max(dt, 1 / 240) - fpsEma) * 0.05;
+  frameTimeAcc += Math.min(dt, 0.1);
+  frameCount++;
   adaptCooldown -= dt;
-  if (adaptCooldown > 0 || mode === 'loading') return;
-  if (fpsEma < 42 && adaptLevel < 3) {
-    adaptLevel++; adaptCooldown = 3; applyAdaptive();
-  } else if (fpsEma > 57 && adaptLevel > 0) {
-    adaptLevel--; adaptCooldown = 6; applyAdaptive();
+  // Judge on a 0.5 s window of real frame times, not a slow EMA, so a
+  // laggy phone steps down within a second instead of after several.
+  if (frameTimeAcc < 0.5) return;
+  const avgMs = (frameTimeAcc / frameCount) * 1000;
+  frameTimeAcc = 0;
+  frameCount = 0;
+  if (adaptCooldown > 0) return;
+  if (avgMs > 19 && adaptLevel < 3) {
+    adaptLevel++;
+    adaptCooldown = 1.2;
+    goodTime = 0;
+    applyAdaptive();
+  } else if (avgMs < 12.5 && adaptLevel > 0) {
+    goodTime += 0.5;
+    if (goodTime >= 8) { // only step back up after sustained headroom
+      adaptLevel--;
+      adaptCooldown = 4;
+      goodTime = 0;
+      applyAdaptive();
+    }
+  } else {
+    goodTime = 0;
   }
 }
 
 function applyQuality(name) {
-  const cfg = QUALITY[name] || QUALITY.medium;
+  const cfg = effectiveQuality(name, IS_MOBILE);
   adaptLevel = 0;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, cfg.cap));
   renderer.shadowMap.enabled = cfg.shadow > 0;
   sun.castShadow = cfg.shadow > 0;
   if (cfg.shadow > 0) {
     sun.shadow.mapSize.set(cfg.shadow, cfg.shadow);
+    const box = name === 'high' || name === 'ultra' ? 110 : 78;
+    sun.shadow.camera.left = -box;
+    sun.shadow.camera.right = box;
+    sun.shadow.camera.top = box;
+    sun.shadow.camera.bottom = -box;
+    sun.shadow.camera.updateProjectionMatrix();
     if (sun.shadow.map) {
       sun.shadow.map.dispose();
       sun.shadow.map = null;
@@ -163,7 +197,7 @@ function applyQuality(name) {
     scene.fog.near = cfg.fogNear;
     scene.fog.far = cfg.fogFar;
   }
-  if ((name === 'high' || name === 'ultra') && !composer) {
+  if ((name === 'ultra' || (name === 'high' && !IS_MOBILE)) && !composer) {
     try {
       const target = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
         type: THREE.HalfFloatType, samples: 4
@@ -178,7 +212,7 @@ function applyQuality(name) {
       composer = null;
     }
   }
-  if (composer) composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  if (composer) composer.setPixelRatio(Math.min(window.devicePixelRatio, IS_MOBILE ? 1.15 : 1.5));
   if (world?.living) world.living.setCounts(cfg.traffic, cfg.peds);
   onResize();
   document.querySelectorAll('[data-quality]').forEach((b) =>
@@ -260,6 +294,7 @@ function syncWeatherButtons() {
 
 // ---------- Screens ----------
 function showScreen(name) {
+  shadowDirty = true;
   ['menu', 'pause', 'settings', 'garage', 'mapScreen'].forEach((id) =>
     $(id).classList.toggle('hidden', id !== name));
 }
@@ -312,7 +347,15 @@ function buildCurrentCar() {
     disposeCarModel(car);
   }
   car = buildCar(carColor(settings.car), spec.type, spec.accent);
+  // Batch the car's ~100 small meshes by material (wheels/doors stay live).
+  const animated = new Set([
+    ...(car.wheels || []).map((w) => w.pivot),
+    ...(car.doors || []).map((d) => d.hinge)
+  ]);
+  if (car.tilt) mergeGroupStatic(car.tilt, animated);
+  for (const w of car.wheels || []) if (w.spin) mergeGroupStatic(w.spin);
   scene.add(car.root);
+  shadowDirty = true;
   if (vehicle) vehicle.setSpec(spec.physics);
   audio.setCarSound(spec.sound);
   doorOpen = 0;
@@ -691,80 +734,17 @@ function bindUI() {
   window.addEventListener('resize', onResize);
 }
 
-// Distance culling: hide far static groups (campus blocks, city, places)
-// so draw calls stay low wherever the player drives. Merged world-spanning
-// geometry (terrain, roads, instanced forests) is excluded by size.
-// Merge static meshes that share a material (campus blocks, city towers,
-// place props) into single draw calls. Transparent/instanced meshes and
-// anything animated are left alone.
-function mergeStaticRoots() {
-  const rootNames = new Set(['GLA_University_Campus', 'VelocityX_City', 'VelocityPlaces', 'CableStayedBridge']);
-  const groups = new Map();
-  const removable = [];
-  scene.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh || !o.geometry) return;
-    let root = o;
-    while (root.parent && root.parent !== scene) root = root.parent;
-    if (!rootNames.has(root.name)) return;
-    const mat = Array.isArray(o.material) ? null : o.material;
-    if (!mat || mat.transparent) return;
-    const attrs = Object.keys(o.geometry.attributes).sort().join(',');
-    const key = `${root.name}|${mat.uuid}|${attrs}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}`;
-    if (!groups.has(key)) groups.set(key, { root, mat, cast: o.castShadow, receive: o.receiveShadow, geos: [] });
-    o.updateWorldMatrix(true, false);
-    const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    geo.applyMatrix4(o.matrixWorld);
-    groups.get(key).geos.push(geo);
-    removable.push(o);
-  });
-  for (const o of removable) o.parent?.remove(o);
-  let merged = 0;
-  for (const g of groups.values()) {
-    if (g.geos.length < 2) {
-      const mesh = new THREE.Mesh(g.geos[0], g.mat);
-      mesh.castShadow = g.cast; mesh.receiveShadow = g.receive;
-      g.root.add(mesh);
-      continue;
-    }
-    const geo = mergeGeometries(g.geos, false);
-    if (!geo) continue;
-    const mesh = new THREE.Mesh(geo, g.mat);
-    mesh.castShadow = g.cast;
-    mesh.receiveShadow = g.receive;
-    g.root.add(mesh);
-    merged++;
-  }
-  console.log(`[vx] merged static meshes into ${merged} draw calls`);
-}
+// Static-scene optimization + distance culling (see perf.js): chunked
+// merging/instancing so draw calls and triangles stay low in every scene.
 const cullables = [];
-function buildCullList() {
-  const skipRoots = new Set(['LivingWorld']);
-  scene.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh) return;
-    let root = o;
-    while (root.parent && root.parent !== scene) root = root.parent;
-    if (skipRoots.has(root.name)) return;
-    if (!o.geometry) return;
-    o.geometry.computeBoundingSphere();
-    const bs = o.geometry.boundingSphere;
-    if (!bs || bs.radius > 260) return;
-    const center = bs.center.clone();
-    o.updateWorldMatrix(true, false);
-    center.applyMatrix4(o.matrixWorld);
-    cullables.push({ o, x: center.x, z: center.z, r: bs.radius });
-  });
-}
 let cullTimer = 0;
-function updateCulling(dt) {
+function updateCulling(dt, force = false) {
   cullTimer -= dt;
-  if (cullTimer > 0) return;
-  cullTimer = 0.4;
-  const cx = vehicle ? vehicle.x : camera.position.x, cz = vehicle ? vehicle.z : camera.position.z;
-  for (const c of cullables) {
-    const d2 = (c.x - cx) ** 2 + (c.z - cz) ** 2;
-    const limit = (QUALITY[settings.quality]?.fogFar || 1200) * 0.85 + c.r;
-    c.o.visible = d2 < limit * limit;
-  }
+  if (!force && cullTimer > 0) return;
+  cullTimer = 0.3;
+  const cx = vehicle ? vehicle.x : camera.position.x;
+  const cz = vehicle ? vehicle.z : camera.position.z;
+  updateCullList(cullables, cx, cz, qualityCfg().cull);
 }
 
 // ---------- Main loop ----------
@@ -780,7 +760,8 @@ function frame(now) {
 
   if (settings.tod === 'cycle' && mode !== 'loading') {
     cycleTime = (cycleTime + dt / 420) % 1; // full day in 7 minutes
-    applyPalette(currentPalette());
+    paletteTimer -= dt;
+    if (paletteTimer <= 0) { paletteTimer = 0.12; applyPalette(currentPalette()); }
   }
 
   const rain = settings.weather === 'rain';
@@ -789,7 +770,7 @@ function frame(now) {
     scene.fog.near = Math.min(scene.fog.near, 120);
     scene.fog.far = Math.min(scene.fog.far, 720);
   } else if (scene.fog) {
-    const cfg = QUALITY[settings.quality] || QUALITY.medium;
+    const cfg = qualityCfg();
     scene.fog.near += (cfg.fogNear - scene.fog.near) * Math.min(1, dt);
     scene.fog.far += (cfg.fogFar - scene.fog.far) * Math.min(1, dt);
   }
@@ -806,7 +787,8 @@ function frame(now) {
     });
     const speedLines = $('speedLines');
     if (speedLines) {
-      speedLines.style.opacity = String(Math.max(0, Math.min(0.8, (vehicle.speed - 42) / 55)));
+      const op = Math.round(Math.max(0, Math.min(0.8, (vehicle.speed - 42) / 55)) * 20) / 20;
+      if (op !== speedLines._op) { speedLines.style.opacity = String(op); speedLines._op = op; }
     }
     if (vehicle.impact > 0.35 && lastImpact <= 0.35) audio.thud(vehicle.impact);
     lastImpact = vehicle.impact;
@@ -867,11 +849,19 @@ function frame(now) {
   headlight.position.set(vehicle.x + fx * 1.8, vehicle.groundY + 0.85, vehicle.z + fz * 1.8);
   headlight.target.position.set(vehicle.x + fx * 42, vehicle.groundY + 0.2, vehicle.z + fz * 42);
   headlight.intensity += ((headlightsOn ? 460 : 0) - headlight.intensity) * Math.min(1, dt * 6);
+  headlight.visible = headlight.intensity > 1; // no spotlight shader cost in daytime
 
   const inCity = Math.hypot(vehicle.x + 560, vehicle.z - 415) < 330;
   audio.update(vehicle, lastInput, { menu: mode !== 'playing', rain, city: inCity });
 
-  if (composer && (settings.quality === 'high' || settings.quality === 'ultra')) composer.render();
+  // Shadow pass only re-renders while driving (sun box follows the car);
+  // in menu/garage/pause the parked scene's shadow map is reused.
+  renderer.shadowMap.autoUpdate = mode === 'playing';
+  if (mode !== 'playing' && shadowDirty) {
+    renderer.shadowMap.needsUpdate = true;
+    shadowDirty = false;
+  }
+  if (composer && (settings.quality === 'ultra' || (settings.quality === 'high' && !IS_MOBILE))) composer.render();
   else renderer.render(scene, camera);
 }
 
@@ -920,8 +910,8 @@ async function boot() {
     $('loadText').textContent = msg;
   });
 
-  mergeStaticRoots();
-  buildCullList();
+  optimizeStaticScene(scene);
+  cullables.push(...buildCullList(scene));
   showroom = buildShowroom();
   vehicle = new Vehicle(settings.tuning, CARS[settings.car].physics);
   buildCurrentCar();
@@ -977,7 +967,7 @@ async function boot() {
     triangles: renderer.info.render.triangles,
     fps: Math.round(fpsEma),
     adaptLevel,
-    pixelRatio: renderer.getPixelRatio()
+    pixelRatio: renderer.getPixelRatio(), quality: settings.quality, mobile: IS_MOBILE
   });
   last = performance.now();
   requestAnimationFrame(frame);

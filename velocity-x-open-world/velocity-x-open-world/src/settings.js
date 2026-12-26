@@ -1,10 +1,38 @@
-// Graphics presets and saved player options (stored in this browser only)
+// Graphics presets and saved player options (stored in this browser only).
+// Retuned 2026-12-26 after lag on iPhone 14: lower default resolution and
+// fog/cull distances, genuinely light LOW, adaptive quality steps back up
+// when there is headroom. `cull` is the static-geometry draw distance.
 export const QUALITY = {
-  low: { label: 'LOW', cap: 1, shadow: 0, fogNear: 170, fogFar: 900, traffic: 8, peds: 10 },
-  medium: { label: 'MEDIUM', cap: 1.25, shadow: 1024, fogNear: 230, fogFar: 1200, traffic: 14, peds: 18 },
-  high: { label: 'HIGH', cap: 1.6, shadow: 2048, fogNear: 260, fogFar: 1400, traffic: 20, peds: 26 },
-  ultra: { label: 'ULTRA', cap: 2, shadow: 2048, fogNear: 300, fogFar: 1600, traffic: 26, peds: 34 }
+  low: { label: 'LOW', cap: 0.9, shadow: 0, fogNear: 140, fogFar: 620, cull: 560, traffic: 6, peds: 8 },
+  medium: { label: 'MEDIUM', cap: 1.15, shadow: 1024, fogNear: 190, fogFar: 880, cull: 800, traffic: 12, peds: 14 },
+  high: { label: 'HIGH', cap: 1.5, shadow: 2048, fogNear: 240, fogFar: 1150, cull: 1020, traffic: 18, peds: 22 },
+  ultra: { label: 'ULTRA', cap: 2, shadow: 2048, fogNear: 300, fogFar: 1450, cull: 1280, traffic: 26, peds: 34 }
 };
+
+// Touch phones/tablets get a lighter profile inside every preset: capped
+// pixel ratio and shadow map, no bloom. Desktop keeps the full preset.
+export function isMobileDevice() {
+  try {
+    return (navigator.maxTouchPoints > 0 &&
+      Math.min(window.innerWidth, window.innerHeight) < 900) ||
+      /iPhone|iPad|Android/i.test(navigator.userAgent || '');
+  } catch (e) {
+    return false;
+  }
+}
+
+export function effectiveQuality(name, mobile) {
+  const cfg = { ...(QUALITY[name] || QUALITY.medium) };
+  if (mobile) {
+    cfg.cap = Math.min(cfg.cap, name === 'ultra' ? 1.3 : name === 'high' ? 1.15 : 1.0);
+    if (cfg.shadow > 0) cfg.shadow = Math.min(cfg.shadow, name === 'medium' ? 768 : 1024);
+    cfg.cull = Math.min(cfg.cull, 820);
+    cfg.fogFar = Math.min(cfg.fogFar, 900);
+    cfg.traffic = Math.min(cfg.traffic, 12);
+    cfg.peds = Math.min(cfg.peds, 14);
+  }
+  return cfg;
+}
 
 const KEY = 'velocityx-settings';
 const DEFAULTS = { quality: 'medium', minimap: true, car: 0, tod: 'sunset', weather: 'clear' };

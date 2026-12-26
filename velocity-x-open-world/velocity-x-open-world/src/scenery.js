@@ -74,7 +74,7 @@ function mergeAll(geos) {
   return mergeGeometries(geos.map((g) => (g.index ? g.toNonIndexed() : g)), false);
 }
 
-function makeInstanced(geo, mat, items, colored) {
+function makeInstanced(geo, mat, items, colored, castShadow = true) {
   const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length));
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -93,9 +93,9 @@ function makeInstanced(geo, mat, items, colored) {
   mesh.count = items.length;
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  mesh.castShadow = true;
+  mesh.castShadow = castShadow;
   mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
+  mesh.frustumCulled = false; // perf.js chunks these and enables culling
   return mesh;
 }
 
@@ -157,7 +157,7 @@ export function buildScenery(scene) {
   ]);
   const roundTrunk = new THREE.CylinderGeometry(0.24, 0.32, 3, 6).translate(0, 1.5, 0);
   const roundBlob = (r, x, y, z) => {
-    const g = new THREE.IcosahedronGeometry(r, 1);
+    const g = new THREE.IcosahedronGeometry(r, 0);
     g.scale(1, 0.74, 1);
     g.translate(x, y, z);
     return g;
@@ -216,7 +216,7 @@ export function buildScenery(scene) {
   scene.add(makeInstanced(
     new THREE.IcosahedronGeometry(1, 0),
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }),
-    bushes, true
+    bushes, true, false
   ));
 
   const flowers = [];
@@ -235,7 +235,7 @@ export function buildScenery(scene) {
   scene.add(makeInstanced(
     new THREE.SphereGeometry(0.28, 6, 4),
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }),
-    flowers, true
+    flowers, true, false
   ));
 
   // ---------- Rocks on slopes and mountains ----------

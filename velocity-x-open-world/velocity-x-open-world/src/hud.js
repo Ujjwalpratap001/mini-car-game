@@ -182,17 +182,21 @@ export class Hud {
     if (gearTxt !== this._gearTxt) { this.gearEl.textContent = gearTxt; this._gearTxt = gearTxt; }
     const rpmTxt = String(Math.round(v.rpm / 10) * 10);
     if (rpmTxt !== this._rpmTxt) { this.rpmEl.textContent = rpmTxt; this._rpmTxt = rpmTxt; }
-    const pct = Math.min(100, Math.max(0, ((v.rpm - 900) / 6100) * 100));
-    this.rpmFill.style.width = `${pct}%`;
-    this.rpmFill.classList.toggle('redline', v.rpm > 6700);
-
-    if (this.cameraEl && stats.camera) this.cameraEl.textContent = stats.camera;
-    if (this.distEl) this.distEl.textContent = `${(stats.dist / 1000).toFixed(2)} km`;
-    if (this.carEl && stats.carName) this.carEl.textContent = stats.carName;
+    // DOM writes only on change (layout thrash on mobile Safari is costly)
+    const pct = Math.round(Math.min(100, Math.max(0, ((v.rpm - 900) / 6100) * 100)));
+    if (pct !== this._rpmPct) { this.rpmFill.style.width = `${pct}%`; this._rpmPct = pct; }
+    const redline = v.rpm > 6700;
+    if (redline !== this._redline) { this.rpmFill.classList.toggle('redline', redline); this._redline = redline; }
+    const setText = (el, txt, key) => {
+      if (el && txt && this[key] !== txt) { el.textContent = txt; this[key] = txt; }
+    };
+    setText(this.cameraEl, stats.camera, '_camTxt');
+    setText(this.distEl, `${(stats.dist / 1000).toFixed(2)} km`, '_distTxt');
+    setText(this.carEl, stats.carName, '_carTxt');
     if (this.compassEl) {
       const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
       const heading = ((Math.atan2(Math.sin(v.yaw), -Math.cos(v.yaw)) * 180 / Math.PI) + 360) % 360;
-      this.compassEl.textContent = dirs[Math.round(heading / 45) % 8];
+      setText(this.compassEl, dirs[Math.round(heading / 45) % 8], '_compassTxt');
     }
 
     this.frame++;
@@ -221,7 +225,7 @@ export class Hud {
       }
     }
 
-    if (this.frame % 3 === 0) this.drawMap(v); // ~20 Hz is plenty for a minimap
+    if (this.frame % 4 === 0) this.drawMap(v); // ~15 Hz is plenty for a minimap
   }
 
   drawTargetDirection(v, width, height) {

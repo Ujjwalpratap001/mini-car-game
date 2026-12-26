@@ -18,7 +18,7 @@ function rng(seed) {
   };
 }
 
-function canvasTex(size, draw, { srgb = true, aniso = 8 } = {}) {
+function canvasTex(size, draw, { srgb = true, aniso = 4 } = {}) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   draw(c.getContext('2d'), size);

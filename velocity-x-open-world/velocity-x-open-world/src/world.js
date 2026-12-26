@@ -7,6 +7,7 @@ import { buildExpansion } from './expansion.js';
 import { buildPlaces } from './places.js';
 import { buildLivingWorld } from './traffic.js';
 import { makeNoise } from './noise.js';
+import { LAKES } from './terrain.js';
 import { asphaltMaps, concreteMaps, dirtMaps, terrainDetailMap } from './textures.js';
 
 // Time-of-day palettes. Sky, fog and lights are driven from these so the
@@ -174,11 +175,10 @@ function buildRoads(scene) {
 }
 
 // ---------------- Lakes ----------------
+// Water is one disc per lake basin (not a world-size transparent plane):
+// far less transparent overdraw, and the gentle wave animation only touches
+// a few hundred vertices at 12 Hz instead of rebuilding 4k normals.
 function buildWater(scene) {
-  const seg = 64;
-  const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg);
-  geo.rotateX(-Math.PI / 2);
-  const base = Float32Array.from(geo.attributes.position.array);
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0x146b84,
     roughness: 0.06,
@@ -189,28 +189,33 @@ function buildWater(scene) {
     clearcoat: 0.6,
     clearcoatRoughness: 0.12
   });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  scene.add(mesh);
+  const discs = [];
+  for (const lake of LAKES) {
+    const geo = new THREE.CircleGeometry(lake.r * 1.02, 40);
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(lake.x, 0, lake.z);
+    mesh.receiveShadow = true;
+    mesh.name = 'Water';
+    scene.add(mesh);
+    discs.push({ geo, base: Float32Array.from(geo.attributes.position.array), x: lake.x, z: lake.z });
+  }
 
   let updateAccumulator = 0;
   return {
-    // Water animation does not need a full vertex/normal rebuild every render frame.
     update(t, dt) {
       updateAccumulator += dt;
-      if (updateAccumulator < 1 / 24) return;
-      updateAccumulator %= 1 / 24;
-
-      const p = geo.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const x = base[i * 3];
-        const z = base[i * 3 + 2];
-        const y = 0.16 * Math.sin(x * 0.021 + t * 1.3) * Math.cos(z * 0.017 - t * 0.8) +
-          0.06 * Math.sin((x + z) * 0.05 + t * 2.1);
-        p.setY(i, y);
+      if (updateAccumulator < 1 / 12) return;
+      updateAccumulator %= 1 / 12;
+      for (const d of discs) {
+        const p = d.geo.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const x = d.base[i * 3] + d.x;
+          const z = d.base[i * 3 + 2] + d.z;
+          p.setY(i, 0.1 * Math.sin(x * 0.021 + t * 1.3) * Math.cos(z * 0.017 - t * 0.8));
+        }
+        p.needsUpdate = true;
       }
-      p.needsUpdate = true;
-      geo.computeVertexNormals();
     }
   };
 }
@@ -256,7 +261,8 @@ function buildSky(scene) {
       }
     `
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(2400, 32, 16), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(2400, 24, 12), mat);
+  mesh.name = 'Sky';
   mesh.renderOrder = -1;
   scene.add(mesh);
   return mesh;
@@ -271,6 +277,7 @@ function buildClouds(scene) {
     flatShading: true, fog: false, transparent: true, opacity: 0.84
   });
   const mesh = new THREE.InstancedMesh(geo, mat, CLOUDS * BLOBS);
+  mesh.name = 'Clouds';
   mesh.frustumCulled = false;
   scene.add(mesh);
 
@@ -301,9 +308,14 @@ function buildClouds(scene) {
   const q = new THREE.Quaternion();
   const s = new THREE.Vector3();
 
+  let cloudAcc = 0;
   return {
     material: mat,
     update(dt) {
+      cloudAcc += dt;
+      if (cloudAcc < 1 / 15) return; // clouds drift slowly; 15 Hz is plenty
+      dt = cloudAcc;
+      cloudAcc = 0;
       let n = 0;
       for (const c of clouds) {
         c.x += c.wind * dt;
@@ -411,6 +423,7 @@ export async function buildWorld(scene, onProgress) {
     color: 0xdfeaff, size: 2.4, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false
   });
   const stars = new THREE.Points(starGeo, starMat);
+  stars.name = 'Stars';
   stars.frustumCulled = false;
   scene.add(stars);
 
@@ -427,6 +440,7 @@ export async function buildWorld(scene, onProgress) {
     color: 0xaac8e8, size: 0.14, transparent: true, opacity: 0.55, depthWrite: false
   });
   const rain = new THREE.Points(rainGeo, rainMat);
+  rain.name = 'Rain';
   rain.frustumCulled = false;
   rain.visible = false;
   scene.add(rain);

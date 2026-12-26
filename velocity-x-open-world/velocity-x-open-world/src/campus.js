@@ -883,7 +883,7 @@ function buildCampusTrees(parent, buildingInfo) {
   ]);
   // Layered, flattened canopy blobs read as a real tree crown, not a lollipop.
   const blob = (r, x, y, z) => {
-    const g = new THREE.IcosahedronGeometry(r, 1);
+    const g = new THREE.IcosahedronGeometry(r, 0);
     g.scale(1, 0.72, 1);
     g.translate(x, y, z);
     return g;
